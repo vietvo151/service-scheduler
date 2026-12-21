@@ -1,0 +1,31 @@
+# Service Scheduler
+
+A backend that books vehicle service appointments at dealerships. The design is in [docs/DESIGN.md](docs/DESIGN.md).
+
+## Run the demo
+
+Needs only Docker.
+
+```bash
+docker compose up --build
+```
+
+| What | Where |
+|---|---|
+| API reference (Scalar, Development only) | http://localhost:8080/scalar |
+| OpenAPI document | http://localhost:8080/openapi/v1.json |
+| Liveness / readiness | http://localhost:8080/health/live, http://localhost:8080/health/ready |
+| Logs, traces and metrics (Aspire dashboard) | http://localhost:18888 |
+
+Every port is published on `127.0.0.1` only. Example requests are in [requests/ServiceScheduler.http](requests/ServiceScheduler.http).
+
+## Develop
+
+Needs the .NET 10 SDK (pinned in `global.json`) and Docker for the integration tests.
+
+| Task | Command |
+|---|---|
+| Build | `dotnet build -warnaserror` |
+| Format check | `dotnet format --verify-no-changes` |
+| Test | `dotnet test` |
+| Run the API locally (with `docker compose up db`) | `dotnet run --project src/ServiceScheduler.Api` |

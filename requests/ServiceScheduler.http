@@ -1,0 +1,14 @@
+@ServiceScheduler.Api_HostAddress = http://localhost:8080
+
+GET {{ServiceScheduler.Api_HostAddress}}/health/live
+
+###
+
+GET {{ServiceScheduler.Api_HostAddress}}/health/ready
+
+###
+
+GET {{ServiceScheduler.Api_HostAddress}}/openapi/v1.json
+Accept: application/json
+
+###
