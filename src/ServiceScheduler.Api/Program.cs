@@ -1,5 +1,3 @@
-using Microsoft.EntityFrameworkCore;
-
 using Scalar.AspNetCore;
 
 using ServiceScheduler.Api.Common.Health;
@@ -11,7 +9,7 @@ var builder = WebApplication.CreateBuilder(args);
 builder.AddSchedulerTelemetry();
 builder.Services.AddOpenApi();
 builder.Services.AddDbContext<SchedulerDbContext>(options =>
-    options.UseNpgsql(builder.Configuration.GetConnectionString("Scheduler")));
+    SchedulerDbContext.Configure(options, builder.Configuration.GetConnectionString("Scheduler")));
 builder.AddSchedulerHealthChecks();
 
 var app = builder.Build();

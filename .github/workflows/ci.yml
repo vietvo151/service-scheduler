@@ -30,6 +30,10 @@ jobs:
       run: dotnet format --verify-no-changes --no-restore
     - name: Build
       run: dotnet build --no-restore
+    - name: Check for missing migrations
+      run: |
+        dotnet tool restore
+        dotnet ef migrations has-pending-model-changes --project src/ServiceScheduler.Api --no-build
     - name: Test
       run: dotnet test --no-build --verbosity normal
 
