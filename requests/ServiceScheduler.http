@@ -1,0 +1,6 @@
+@ServiceScheduler.Api_HostAddress = http://localhost:5114
+
+GET {{ServiceScheduler.Api_HostAddress}}/openapi/v1.json
+Accept: application/json
+
+###
