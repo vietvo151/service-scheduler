@@ -312,7 +312,7 @@ Any OTLP-native backend (Grafana Cloud, Honeycomb, Datadog, Azure Monitor and ot
 | The dev token endpoint or dev keys reach production | The route is mapped only in Development, and a test proves it is absent otherwise. The demo key appears only in `appsettings.Development.json` and the compose defaults. Outside Development, startup fails unless an identity provider authority is configured |
 | Anyone on the network mints an admin token from the compose demo | Compose publishes the port on `127.0.0.1` only; the demo is not a deployment |
 | A new status that should free capacity (e.g. no-show) | The constraint filter must change with it; a comment in the migration says so |
-| DST gaps and overlaps | Requests carry offsets; windows are converted per date; DST tests |
+| DST gaps and overlaps | Requests carry offsets; windows are converted per date; a local time in a spring gap moves forward by the gap and a repeated autumn hour takes its first occurrence (`ZonedTime`); DST tests |
 | The image lacks tzdata, so IANA zones don't resolve | Non-chiseled `aspnet:10.0` image; readiness resolves every dealership zone |
 | Availability shows a slot that then returns 409 | Expected; the client refreshes availability |
 | Heavy contention exhausts 3 attempts | Rare at dealership volume; returns 409, and the client retries with the same key |

@@ -129,6 +129,7 @@ public sealed class AvailabilityEndpointTests(PostgresFixture postgres)
     [Theory]
     [InlineData("2027-01-17")]
     [InlineData("2027-01-04")]
+    [InlineData("2027-04-20")]
     public async Task Closed_past_and_out_of_range_dates_return_empty_slots(string date)
     {
         await using var db = postgres.CreateDbContext();
