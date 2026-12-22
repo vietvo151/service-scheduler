@@ -57,14 +57,14 @@ EXCLUDE USING gist (technician_id WITH =, tstzrange(start_utc, end_utc, '[)') WI
   WHERE (status <> 'Cancelled')   -- likewise on bay_id and vehicle_id
 ```
 
-A clash raises SQLSTATE `23P01` with the constraint name, which maps to a 409 with a specific code.
+A plain INSERT that clashes raises SQLSTATE `23P01`. The booking INSERT is instead `INSERT … ON CONFLICT DO NOTHING` (no conflict target, so every constraint and unique index is an arbiter): concurrent plain INSERTs into the same slot deadlock in the exclusion checks (`40P01`), and the retried losers livelock. Speculative insertion checks before inserting, so it doesn't deadlock. The constraints are still the guarantee; a clash just inserts no row. The precise 409 code then comes from re-querying free resources.
 
 **Idempotency.** `POST /appointments` requires an `Idempotency-Key` header. The appointment stores `created_by` (the token's `sub`), `idempotency_key` and `request_hash` (SHA-256 of the normalised request), with a unique index on `(created_by, idempotency_key)`.
 
 - Same key and same hash return the original appointment: `201` with the same body, plus the header `Idempotent-Replayed: true`.
 - Same key with a different hash returns 422 `idempotency_key_reused`.
 - Only successful bookings consume a key, so a retry after a 409 tries again.
-- On any `23505` or `23P01`, the handler first checks whether a row with this key now exists and replays it if so. PostgreSQL doesn't guarantee which constraint fires first.
+- Before any 409, and whenever the INSERT inserts no row, the handler first checks whether a row with this key now exists and replays it if so. A parallel request with the same key may have just won.
 
 ## 2. Architecture
 
@@ -132,13 +132,13 @@ sequenceDiagram
     Ap->>Db: any qualified tech + suitable bay at all? (else 422)
     loop up to 3 attempts
         Ap->>Db: free qualified techs + free suitable bays, ordered
-        Ap->>Db: INSERT appointment (first tech, first bay)
-        Note over Ap,Db: 23P01/23505 → key exists now? replay.<br/>vehicle clash → 409 vehicle_busy. Else next attempt.
+        Ap->>Db: INSERT … ON CONFLICT DO NOTHING (first tech, first bay)
+        Note over Ap,Db: no row → key exists now? replay.<br/>Else next attempt re-queries: vehicle busy → 409 vehicle_busy,<br/>named tech busy → 409 technician_busy.
     end
     Ap-->>Cl: 201 + Location, or 409 slot_unavailable
 ```
 
-- The INSERT is one autocommit statement; no transaction is held open.
+- The INSERT is one autocommit `INSERT … ON CONFLICT DO NOTHING`; no transaction is held open. A plain INSERT would deadlock under contention (§1).
 - A technician named by an advisor gets no fallback: if busy, 409 `technician_busy`.
 - Candidates are ordered by name, then id, so assignment is deterministic and testable.
 - **Cancel** (`POST /appointments/{id}/cancel`) is allowed before the start time. It sets `Cancelled`, `cancelled_at_utc` and `cancelled_by`; repeating it returns 200 with no change. The `xmin` concurrency token guards against racing updates.

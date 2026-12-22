@@ -1,7 +1,5 @@
 using Microsoft.EntityFrameworkCore;
 
-using Npgsql;
-
 using ServiceScheduler.Api.Common.Auth;
 using ServiceScheduler.Api.Common.Persistence;
 using ServiceScheduler.Api.Common.Problems;
@@ -15,6 +13,7 @@ namespace ServiceScheduler.Api.Features.Appointments;
 public sealed class BookAppointmentHandler(SchedulerDbContext db, TimeProvider time)
 {
     private const int MaxIdempotencyKeyLength = 255;
+    private const int MaxAttempts = 3;
 
     public async Task<IResult> HandleAsync(Caller caller, string? idempotencyKey, BookAppointmentRequest request, CancellationToken cancellationToken)
     {
@@ -37,6 +36,12 @@ public sealed class BookAppointmentHandler(SchedulerDbContext db, TimeProvider t
         if (vehicle is null || !IsInScope(caller, vehicle, request.DealershipId))
         {
             return Problems.NotFound();
+        }
+
+        var requestHash = BookingRequestHash.Compute(request.VehicleId, request.DealershipId, request.ServiceTypeId, request.StartTime, request.TechnicianId);
+        if (await ExistingBookingAsync(caller, idempotencyKey, requestHash, cancellationToken) is { } existing)
+        {
+            return existing;
         }
 
         var dealership = await db.Dealerships
@@ -86,24 +91,33 @@ public sealed class BookAppointmentHandler(SchedulerDbContext db, TimeProvider t
             return Problems.WithCode(StatusCodes.Status422UnprocessableEntity, ProblemCodes.ServiceNotOffered);
         }
 
-        return await AttemptAsync(caller, idempotencyKey, request, vehicle, range, zone, technicians, bays, cancellationToken);
+        for (var attempt = 1; ; attempt++)
+        {
+            var (assignment, busyCode) = await FindFreeAssignmentAsync(vehicle.Id, range, technicians, bays, request.TechnicianId is not null, cancellationToken);
+            if (assignment is null || attempt > MaxAttempts)
+            {
+                return await ExistingBookingAsync(caller, idempotencyKey, requestHash, cancellationToken) ?? Conflict(busyCode ?? ProblemCodes.SlotUnavailable);
+            }
+
+            if (await InsertAsync(caller, idempotencyKey, requestHash, request, vehicle, range, zone, assignment, cancellationToken) is { } result)
+            {
+                return result;
+            }
+        }
     }
 
-    private async Task<IResult> AttemptAsync(
-        Caller caller,
-        string idempotencyKey,
-        BookAppointmentRequest request,
-        Vehicle vehicle,
+    private async Task<(Assignment? Free, string? BusyCode)> FindFreeAssignmentAsync(
+        Guid vehicleId,
         TimeRange range,
-        TimeZoneInfo zone,
         IQueryable<Technician> technicians,
         IQueryable<Bay> bays,
+        bool technicianNamed,
         CancellationToken cancellationToken)
     {
         var blocking = db.BlockingAppointments(range);
-        if (await blocking.AnyAsync(appointment => appointment.VehicleId == vehicle.Id, cancellationToken))
+        if (await blocking.AnyAsync(appointment => appointment.VehicleId == vehicleId, cancellationToken))
         {
-            return Conflict(ProblemCodes.VehicleBusy);
+            return (null, ProblemCodes.VehicleBusy);
         }
 
         var technicianId = await technicians
@@ -114,7 +128,7 @@ public sealed class BookAppointmentHandler(SchedulerDbContext db, TimeProvider t
             .FirstOrDefaultAsync(cancellationToken);
         if (technicianId is null)
         {
-            return Conflict(request.TechnicianId is null ? ProblemCodes.SlotUnavailable : ProblemCodes.TechnicianBusy);
+            return (null, technicianNamed ? ProblemCodes.TechnicianBusy : ProblemCodes.SlotUnavailable);
         }
 
         var bayId = await bays
@@ -123,11 +137,20 @@ public sealed class BookAppointmentHandler(SchedulerDbContext db, TimeProvider t
             .ThenBy(bay => bay.Id)
             .Select(bay => (Guid?)bay.Id)
             .FirstOrDefaultAsync(cancellationToken);
-        if (bayId is null)
-        {
-            return Conflict(ProblemCodes.SlotUnavailable);
-        }
+        return bayId is null ? (null, ProblemCodes.SlotUnavailable) : (new Assignment(technicianId.Value, bayId.Value), null);
+    }
 
+    private async Task<IResult?> InsertAsync(
+        Caller caller,
+        string idempotencyKey,
+        string requestHash,
+        BookAppointmentRequest request,
+        Vehicle vehicle,
+        TimeRange range,
+        TimeZoneInfo zone,
+        Assignment assignment,
+        CancellationToken cancellationToken)
+    {
         var now = time.GetUtcNow();
         var appointment = new Appointment
         {
@@ -136,27 +159,51 @@ public sealed class BookAppointmentHandler(SchedulerDbContext db, TimeProvider t
             VehicleId = vehicle.Id,
             DealershipId = request.DealershipId,
             ServiceTypeId = request.ServiceTypeId,
-            TechnicianId = technicianId.Value,
-            BayId = bayId.Value,
+            TechnicianId = assignment.TechnicianId,
+            BayId = assignment.BayId,
             StartUtc = range.Start,
             EndUtc = range.End,
             Status = AppointmentStatus.Confirmed,
             CreatedBy = caller.Subject,
             IdempotencyKey = idempotencyKey,
-            RequestHash = BookingRequestHash.Compute(request.VehicleId, request.DealershipId, request.ServiceTypeId, request.StartTime, request.TechnicianId),
+            RequestHash = requestHash,
             CreatedAtUtc = now,
         };
-        db.Appointments.Add(appointment);
-        try
+        // ON CONFLICT DO NOTHING, not a plain INSERT: contending plain INSERTs deadlock in the exclusion checks (docs/DESIGN.md section 1).
+        var inserted = await db.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO appointments (id, customer_id, vehicle_id, dealership_id, service_type_id, technician_id, bay_id, start_utc, end_utc, status, created_by, idempotency_key, request_hash, created_at_utc)
+            VALUES ({appointment.Id}, {appointment.CustomerId}, {appointment.VehicleId}, {appointment.DealershipId}, {appointment.ServiceTypeId}, {appointment.TechnicianId}, {appointment.BayId}, {appointment.StartUtc}, {appointment.EndUtc}, {appointment.Status.ToString()}, {appointment.CreatedBy}, {appointment.IdempotencyKey}, {appointment.RequestHash}, {appointment.CreatedAtUtc})
+            ON CONFLICT DO NOTHING
+            """, cancellationToken);
+        if (inserted == 0)
         {
-            await db.SaveChangesAsync(cancellationToken);
-        }
-        catch (DbUpdateException exception) when (exception.AsPostgresException() is { SqlState: PostgresErrorCodes.ExclusionViolation } overlap)
-        {
-            return Conflict(OverlapCode(overlap.ConstraintName, request.TechnicianId is not null));
+            return await ExistingBookingAsync(caller, idempotencyKey, requestHash, cancellationToken);
         }
 
         return TypedResults.Created($"/appointments/{appointment.Id}", AppointmentResponse.From(appointment, zone));
+    }
+
+    private async Task<IResult?> ExistingBookingAsync(Caller caller, string idempotencyKey, string requestHash, CancellationToken cancellationToken)
+    {
+        var existing = await db.Appointments
+            .AsNoTracking()
+            .SingleOrDefaultAsync(appointment => appointment.CreatedBy == caller.Subject && appointment.IdempotencyKey == idempotencyKey, cancellationToken);
+        if (existing is null)
+        {
+            return null;
+        }
+
+        if (existing.RequestHash != requestHash)
+        {
+            return Problems.WithCode(StatusCodes.Status422UnprocessableEntity, ProblemCodes.IdempotencyKeyReused);
+        }
+
+        var timeZone = await db.Dealerships
+            .Where(dealership => dealership.Id == existing.DealershipId)
+            .Select(dealership => dealership.TimeZone)
+            .SingleAsync(cancellationToken);
+        var response = AppointmentResponse.From(existing, TimeZoneInfo.FindSystemTimeZoneById(timeZone));
+        return new ReplayedResult(TypedResults.Created($"/appointments/{existing.Id}", response));
     }
 
     private static IResult Conflict(string code) => Problems.WithCode(StatusCodes.Status409Conflict, code);
@@ -177,10 +224,14 @@ public sealed class BookAppointmentHandler(SchedulerDbContext db, TimeProvider t
         _ => throw new ArgumentOutOfRangeException(nameof(violation), violation, null),
     };
 
-    private static string OverlapCode(string? constraintName, bool technicianNamed) => constraintName switch
+    private sealed record Assignment(Guid TechnicianId, Guid BayId);
+
+    private sealed class ReplayedResult(IResult created) : IResult
     {
-        AppointmentConstraints.VehicleOverlap => ProblemCodes.VehicleBusy,
-        AppointmentConstraints.TechnicianOverlap when technicianNamed => ProblemCodes.TechnicianBusy,
-        _ => ProblemCodes.SlotUnavailable,
-    };
+        public Task ExecuteAsync(HttpContext httpContext)
+        {
+            httpContext.Response.Headers[IdempotencyHeaders.Replayed] = "true";
+            return created.ExecuteAsync(httpContext);
+        }
+    }
 }
