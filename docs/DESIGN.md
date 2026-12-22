@@ -109,7 +109,7 @@ docker-compose.yml (demo defaults inline) · Dockerfile · .env.example (optiona
 
 | Component | Responsibility |
 |---|---|
-| **Domain** | Entities and rules. `BookingRules` checks the grid, the horizon, and fit inside the local opening window, converting through `TimeZoneInfo` with DST handled. `AvailabilityCalculator` is a pure function from window, resources and bookings to free starts. `Appointment.Cancel(now)` holds the state rules. Depends only on the BCL; takes `TimeProvider`. |
+| **Domain** | Entities and rules. `BookingRules` checks the grid, the horizon, and fit inside the local opening window, converting through `TimeZoneInfo` with DST handled. `AvailabilityCalculator` is a pure function from window, resources and bookings to free starts. `Appointment.Cancel(cancelledBy, now)` holds the state rules. Depends only on the BCL; takes `TimeProvider`. |
 | **Catalog** | Anonymous reads of dealerships (time zone, opening hours) and service types. |
 | **Availability** | Loads one day's window, qualified technicians, suitable bays and their bookings, then calls `AvailabilityCalculator`. The result is advisory. |
 | **Appointments** | Book (§4), get, list by date range, cancel. |
@@ -143,7 +143,7 @@ sequenceDiagram
 - The INSERT is one autocommit `INSERT … ON CONFLICT DO NOTHING`; no transaction is held open. A plain INSERT would deadlock under contention (§1).
 - A technician named by an advisor gets no fallback: if busy, 409 `technician_busy`.
 - Candidates are ordered by name, then id, so assignment is deterministic and testable.
-- **Cancel** (`POST /appointments/{id}/cancel`) is allowed before the start time. It sets `Cancelled`, `cancelled_at_utc` and `cancelled_by`; repeating it returns 200 with no change. The `xmin` concurrency token guards against racing updates.
+- **Cancel** (`POST /appointments/{id}/cancel`) is allowed before the start time. It sets `Cancelled`, `cancelled_at_utc` and `cancelled_by`; repeating it returns 200 with no change, keeping the first cancel's time and actor; at or after the start it returns 422 `appointment_already_started`. The `xmin` concurrency token guards against racing updates: a cancel that loses the race reloads once, sees the appointment already cancelled and returns 200, so `scheduler.appointments.cancelled` counts only saved cancels.
 
 ## 5. Data model
 
@@ -192,6 +192,8 @@ JSON. Errors are RFC 9457 ProblemDetails with a `code` extension. Request instan
 | `GET /health/live`, `GET /health/ready` | anyone |
 | `POST /dev/tokens/{seededUser}` | anyone, **Development only**; returns 404 in any other environment |
 
+The list takes `from` and `to` as required instants with an offset (`from < to`, at most 31 days, `from ≤ startUtc < to`), orders by `startUtc` then `id`, has no paging; an advisor asking for another dealership gets 404.
+
 Availability answers 422 `service_not_offered` like booking does, and returns 200 with empty `slots` for a closed day or a date outside the bookable range (past, or more than 90 days ahead).
 
 | Status | Codes |
@@ -201,7 +203,7 @@ Availability answers 422 `service_not_offered` like booking does, and returns 20
 | 401 / 404 | no or invalid token / not found or out of scope |
 | 403 | valid token, role not allowed on this route |
 | 409 | `slot_unavailable`, `technician_busy`, `vehicle_busy`, `vehicle_already_registered` |
-| 422 | `outside_opening_hours`, `not_on_grid`, `in_the_past`, `beyond_horizon`, `service_not_offered`, `technician_not_qualified`, `idempotency_key_reused` |
+| 422 | `outside_opening_hours`, `not_on_grid`, `in_the_past`, `beyond_horizon`, `service_not_offered`, `technician_not_qualified`, `idempotency_key_reused`, `appointment_already_started` |
 
 **Client side.** The built-in OpenAPI document is served at `/openapi/v1.json`, with a Scalar UI at `/scalar` (Development and compose), including the bearer scheme. `requests/ServiceScheduler.http` walks through:
 

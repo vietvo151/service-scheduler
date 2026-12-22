@@ -207,7 +207,6 @@ public sealed class BookAppointmentHandler(SchedulerDbContext db, TimeProvider t
             BayId = assignment.BayId,
             StartUtc = range.Start,
             EndUtc = range.End,
-            Status = AppointmentStatus.Confirmed,
             CreatedBy = caller.Subject,
             IdempotencyKey = idempotencyKey,
             RequestHash = requestHash,

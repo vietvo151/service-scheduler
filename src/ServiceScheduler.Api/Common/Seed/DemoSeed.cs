@@ -98,7 +98,6 @@ public static class DemoSeed
             BayId = DemoIds.NorthsideEvBay,
             StartUtc = startUtc,
             EndUtc = startUtc.AddMinutes(evBatteryCheck.DurationMinutes),
-            Status = AppointmentStatus.Confirmed,
             CreatedBy = "seed",
             IdempotencyKey = "seed-ev-check",
             RequestHash = "seed",
