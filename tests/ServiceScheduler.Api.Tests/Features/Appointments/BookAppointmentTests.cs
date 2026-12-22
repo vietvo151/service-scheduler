@@ -66,6 +66,32 @@ public sealed class BookAppointmentTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task Auto_assignment_orders_by_name_not_creation_order()
+    {
+        await using var db = postgres.CreateDbContext();
+        var d = await TestData.CreateDealershipAsync(db);
+        var suffix = Guid.NewGuid().ToString("N");
+        var firstByName = await AddTechnicianAsync(db, d, isActive: true, skilled: true, name: $"A technician {suffix}");
+        var bayFirstByName = new Bay
+        {
+            Id = Guid.CreateVersion7(),
+            DealershipId = d.Dealership.Id,
+            Name = $"A bay {suffix}",
+            BayType = BayType.General,
+            IsActive = true,
+        };
+        db.Add(bayFirstByName);
+        await db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        await using var factory = CreateFactory();
+        using var client = factory.CreateClient(Caller.Customer(d.Customer.Id));
+
+        var body = await BodyAsync(await client.BookAsync(d, NineBerlin));
+
+        Assert.Equal(firstByName.Id, body.GetProperty("technicianId").GetGuid());
+        Assert.Equal(bayFirstByName.Id, body.GetProperty("bayId").GetGuid());
+    }
+
+    [Fact]
     public async Task Advisor_books_with_named_technician()
     {
         await using var db = postgres.CreateDbContext();
@@ -288,6 +314,22 @@ public sealed class BookAppointmentTests(PostgresFixture postgres)
         Assert.Equal("validation_failed", await response.ProblemCodeAsync());
     }
 
+    [Theory]
+    [InlineData("key with space")]
+    [InlineData("key\twith-tab")]
+    public async Task Idempotency_key_outside_printable_ascii_returns_400_validation_failed(string idempotencyKey)
+    {
+        await using var db = postgres.CreateDbContext();
+        var d = await TestData.CreateDealershipAsync(db);
+        await using var factory = CreateFactory();
+        using var client = factory.CreateClient(Caller.Customer(d.Customer.Id));
+
+        var response = await client.BookAsync(d, NineBerlin, idempotencyKey: idempotencyKey);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal("validation_failed", await response.ProblemCodeAsync());
+    }
+
     [Fact]
     public async Task Start_time_without_offset_returns_400_validation_failed()
     {
@@ -422,14 +464,14 @@ public sealed class BookAppointmentTests(PostgresFixture postgres)
     };
 
     private static async Task<Technician> AddTechnicianAsync(
-        SchedulerDbContext db, TestDealership d, bool isActive, bool skilled)
+        SchedulerDbContext db, TestDealership d, bool isActive, bool skilled, string? name = null)
     {
         var skill = await db.Skills.SingleAsync(candidate => candidate.Id == d.ServiceType.RequiredSkillId, TestContext.Current.CancellationToken);
         var technician = new Technician
         {
             Id = Guid.CreateVersion7(),
             DealershipId = d.Dealership.Id,
-            Name = $"Extra technician {Guid.NewGuid():N}",
+            Name = name ?? $"Extra technician {Guid.NewGuid():N}",
             IsActive = isActive,
             Skills = skilled ? [skill] : [],
         };
