@@ -126,9 +126,10 @@ sequenceDiagram
     participant Do as Domain
     participant Db as PostgreSQL
     Cl->>Ap: POST /appointments (Bearer, Idempotency-Key)
-    Ap->>Ap: token valid? shape valid (400)? in scope (404)?
+    Ap->>Ap: token valid? shape valid (400)?
+    Ap->>Db: load vehicle · in scope? (else 404)
     Ap->>Db: appointment for (sub, key)? → replay 201 or 422
-    Ap->>Db: load vehicle, dealership + hours, service type
+    Ap->>Db: load dealership + hours, service type (else 404)
     Ap->>Do: end = start + duration · BookingRules.Validate → 422?
     Ap->>Db: any qualified tech + suitable bay at all? (else 422)
     loop up to 3 attempts
@@ -278,7 +279,7 @@ Any OTLP-native backend (Grafana Cloud, Honeycomb, Datadog, Azure Monitor and ot
 |---|---|
 | Error rate | 5xx responses > 1% of requests for 5 min |
 | Slow bookings | p95 of `POST /appointments` > 500 ms for 10 min |
-| Conflict spike | `conflicts` / `scheduler.booking.attempts` > 30% for 15 min, or 3× the same hour last week. This signals a bad seed or config change, or a client retry storm |
+| Conflict spike | `conflicts` / `POST /appointments` request count (`http.server.request.duration` count for that route) > 30% for 15 min, or 3× the same hour last week. This signals a bad seed or config change, or a client retry storm |
 | Database down | `/health/ready` failing, or Npgsql connection errors, for 2 min (page on-call) |
 
 ## 10. Testing
@@ -331,7 +332,7 @@ The API is stateless and scales horizontally. PostgreSQL coordinates, by design.
 
 ## 13. Performance
 
-- A booking costs about four indexed reads and one insert, with no long transaction.
+- A booking costs about 9–10 indexed round trips (vehicle, idempotency key, dealership, service type, qualified-technician and suitable-bay existence checks, vehicle-busy, free technician, free bay) and one `INSERT … ON CONFLICT DO NOTHING`, plus a key re-check before any 409, with no long transaction.
 - The constraint GiST indexes also serve the "is it free" queries.
 - Availability is one query per resource set plus in-memory work over a few dozen resources and about 40 slots.
 - Target: p95 under 100 ms on compose hardware, measured by the booking span.
