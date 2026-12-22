@@ -101,7 +101,7 @@ src/ServiceScheduler.Api/Features/    Catalog/ Availability/ Appointments/ Custo
 src/ServiceScheduler.Api/Common/      persistence, auth, telemetry, problem details, seed
 tests/ServiceScheduler.Domain.Tests/  unit tests
 tests/ServiceScheduler.Api.Tests/     integration tests (WebApplicationFactory + Testcontainers)
-requests/ServiceScheduler.http · README.md
+requests/ServiceScheduler.http · scripts/walkthrough.sh · README.md
 docker-compose.yml (demo defaults inline) · Dockerfile · .env.example (optional overrides) · .github/workflows/ci.yml
 ```
 
@@ -217,9 +217,9 @@ Availability answers 422 `service_not_offered` like booking does, and returns 20
 
 1. `docker compose up --build`.
 2. Open `http://localhost:8080/scalar`.
-3. `curl -X POST http://localhost:8080/dev/tokens/alice` and paste the token into Scalar, or run the same walkthrough with curl commands in the README.
+3. `curl -X POST http://localhost:8080/dev/tokens/alice` and paste the token into Scalar, or run `./scripts/walkthrough.sh`, the same walkthrough as a bash and curl script that asserts every status code.
 
-No `.env` is needed. A "Local development" section covers `dotnet run` (the same demo key is in `appsettings.Development.json`) and running the tests.
+No `.env` is needed. A "Local development" section covers `dotnet run` (the same demo key is in `appsettings.Development.json`; migrating and seeding come from `launchSettings.json`) and running the tests.
 
 ## 7. Seed data and development tokens
 
@@ -306,7 +306,7 @@ Any OTLP-native backend (Grafana Cloud, Honeycomb, Datadog, Azure Monitor and ot
 **CI (GitHub Actions)**
 
 1. **build-test:** `dotnet format --verify-no-changes` → build (warnings as errors) → `dotnet ef migrations has-pending-model-changes` → tests (the runner has Docker for Testcontainers).
-2. **compose-smoke:** `docker compose up --build --wait` → `curl -f http://localhost:8080/health/ready` → get a token from `/dev/tokens/alice` and call `GET /customers/me` → `docker compose down`. This proves the Docker-only demo works.
+2. **compose-smoke:** `docker compose up --build --wait` → `curl -f http://localhost:8080/health/ready` → get a token from `/dev/tokens/alice` and call `GET /customers/me` → run `scripts/walkthrough.sh` twice (the second run proves reruns on a used database) → `docker compose down`. This proves the Docker-only demo works.
 
 ## 11. What could go wrong
 

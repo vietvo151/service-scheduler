@@ -12,7 +12,7 @@
 @northsideTechnician1 = 00000000-0000-7000-8000-000000000401
 @advisorKey = advisor-oil-change-1
 
-### 0. Tokens: expect 200 each
+### 0. Tokens: set @date to a weekday within the next 90 days; change @aliceKey, @bobKey and @bobKeyAgain to rerun on the same database; expect 200 each
 
 # @name alice
 POST {{host}}/dev/tokens/alice
