@@ -56,11 +56,11 @@ public sealed class AppointmentConstraintTests(PostgresFixture fixture)
     [Fact]
     public async Task Overlapping_insert_for_same_technician_fails_with_23P01()
     {
-        var d = await CreateDealershipAsync();
-        await InsertAsync(d, d.Technicians[0].Id, d.Bays[0].Id, d.Vehicles[0].Id, NineOClock, NineOClock.AddHours(1));
+        var dealership = await CreateDealershipAsync();
+        await InsertAsync(dealership, dealership.Technicians[0].Id, dealership.Bays[0].Id, dealership.Vehicles[0].Id, NineOClock, NineOClock.AddHours(1));
 
         var exception = await Assert.ThrowsAsync<PostgresException>(() =>
-            InsertAsync(d, d.Technicians[0].Id, d.Bays[1].Id, d.Vehicles[1].Id, NineOClock.AddMinutes(30), NineOClock.AddMinutes(90)));
+            InsertAsync(dealership, dealership.Technicians[0].Id, dealership.Bays[1].Id, dealership.Vehicles[1].Id, NineOClock.AddMinutes(30), NineOClock.AddMinutes(90)));
 
         Assert.Equal("23P01", exception.SqlState);
         Assert.Equal(AppointmentConstraints.TechnicianOverlap, exception.ConstraintName);
@@ -69,11 +69,11 @@ public sealed class AppointmentConstraintTests(PostgresFixture fixture)
     [Fact]
     public async Task Overlapping_insert_for_same_bay_fails_with_23P01()
     {
-        var d = await CreateDealershipAsync();
-        await InsertAsync(d, d.Technicians[0].Id, d.Bays[0].Id, d.Vehicles[0].Id, NineOClock, NineOClock.AddHours(1));
+        var dealership = await CreateDealershipAsync();
+        await InsertAsync(dealership, dealership.Technicians[0].Id, dealership.Bays[0].Id, dealership.Vehicles[0].Id, NineOClock, NineOClock.AddHours(1));
 
         var exception = await Assert.ThrowsAsync<PostgresException>(() =>
-            InsertAsync(d, d.Technicians[1].Id, d.Bays[0].Id, d.Vehicles[1].Id, NineOClock.AddMinutes(30), NineOClock.AddMinutes(90)));
+            InsertAsync(dealership, dealership.Technicians[1].Id, dealership.Bays[0].Id, dealership.Vehicles[1].Id, NineOClock.AddMinutes(30), NineOClock.AddMinutes(90)));
 
         Assert.Equal("23P01", exception.SqlState);
         Assert.Equal(AppointmentConstraints.BayOverlap, exception.ConstraintName);
@@ -82,11 +82,11 @@ public sealed class AppointmentConstraintTests(PostgresFixture fixture)
     [Fact]
     public async Task Overlapping_insert_for_same_vehicle_fails_with_23P01()
     {
-        var d = await CreateDealershipAsync();
-        await InsertAsync(d, d.Technicians[0].Id, d.Bays[0].Id, d.Vehicles[0].Id, NineOClock, NineOClock.AddHours(1));
+        var dealership = await CreateDealershipAsync();
+        await InsertAsync(dealership, dealership.Technicians[0].Id, dealership.Bays[0].Id, dealership.Vehicles[0].Id, NineOClock, NineOClock.AddHours(1));
 
         var exception = await Assert.ThrowsAsync<PostgresException>(() =>
-            InsertAsync(d, d.Technicians[1].Id, d.Bays[1].Id, d.Vehicles[0].Id, NineOClock.AddMinutes(30), NineOClock.AddMinutes(90)));
+            InsertAsync(dealership, dealership.Technicians[1].Id, dealership.Bays[1].Id, dealership.Vehicles[0].Id, NineOClock.AddMinutes(30), NineOClock.AddMinutes(90)));
 
         Assert.Equal("23P01", exception.SqlState);
         Assert.Equal(AppointmentConstraints.VehicleOverlap, exception.ConstraintName);
@@ -95,44 +95,44 @@ public sealed class AppointmentConstraintTests(PostgresFixture fixture)
     [Fact]
     public async Task Overlap_with_cancelled_appointment_is_allowed()
     {
-        var d = await CreateDealershipAsync();
-        await InsertAsync(d, d.Technicians[0].Id, d.Bays[0].Id, d.Vehicles[0].Id, NineOClock, NineOClock.AddHours(1), status: "Cancelled");
+        var dealership = await CreateDealershipAsync();
+        await InsertAsync(dealership, dealership.Technicians[0].Id, dealership.Bays[0].Id, dealership.Vehicles[0].Id, NineOClock, NineOClock.AddHours(1), status: "Cancelled");
 
-        await InsertAsync(d, d.Technicians[0].Id, d.Bays[0].Id, d.Vehicles[0].Id, NineOClock, NineOClock.AddHours(1));
+        await InsertAsync(dealership, dealership.Technicians[0].Id, dealership.Bays[0].Id, dealership.Vehicles[0].Id, NineOClock, NineOClock.AddHours(1));
     }
 
     [Fact]
     public async Task Back_to_back_appointments_are_allowed()
     {
-        var d = await CreateDealershipAsync();
-        await InsertAsync(d, d.Technicians[0].Id, d.Bays[0].Id, d.Vehicles[0].Id, NineOClock, NineOClock.AddHours(1));
+        var dealership = await CreateDealershipAsync();
+        await InsertAsync(dealership, dealership.Technicians[0].Id, dealership.Bays[0].Id, dealership.Vehicles[0].Id, NineOClock, NineOClock.AddHours(1));
 
-        await InsertAsync(d, d.Technicians[0].Id, d.Bays[0].Id, d.Vehicles[0].Id, NineOClock.AddHours(1), NineOClock.AddHours(2));
+        await InsertAsync(dealership, dealership.Technicians[0].Id, dealership.Bays[0].Id, dealership.Vehicles[0].Id, NineOClock.AddHours(1), NineOClock.AddHours(2));
     }
 
     [Fact]
     public async Task Same_idempotency_key_for_same_creator_fails_with_23505()
     {
-        var d = await CreateDealershipAsync();
+        var dealership = await CreateDealershipAsync();
         var key = Guid.NewGuid().ToString("N");
-        await InsertAsync(d, d.Technicians[0].Id, d.Bays[0].Id, d.Vehicles[0].Id, NineOClock, NineOClock.AddHours(1), createdBy: "alice", key: key);
+        await InsertAsync(dealership, dealership.Technicians[0].Id, dealership.Bays[0].Id, dealership.Vehicles[0].Id, NineOClock, NineOClock.AddHours(1), createdBy: "alice", key: key);
 
         var exception = await Assert.ThrowsAsync<PostgresException>(() =>
-            InsertAsync(d, d.Technicians[1].Id, d.Bays[1].Id, d.Vehicles[1].Id, NineOClock.AddHours(2), NineOClock.AddHours(3), createdBy: "alice", key: key));
+            InsertAsync(dealership, dealership.Technicians[1].Id, dealership.Bays[1].Id, dealership.Vehicles[1].Id, NineOClock.AddHours(2), NineOClock.AddHours(3), createdBy: "alice", key: key));
 
         Assert.Equal("23505", exception.SqlState);
         Assert.Equal(AppointmentConstraints.IdempotencyKey, exception.ConstraintName);
 
-        await InsertAsync(d, d.Technicians[1].Id, d.Bays[1].Id, d.Vehicles[1].Id, NineOClock.AddHours(2), NineOClock.AddHours(3), createdBy: "bob", key: key);
+        await InsertAsync(dealership, dealership.Technicians[1].Id, dealership.Bays[1].Id, dealership.Vehicles[1].Id, NineOClock.AddHours(2), NineOClock.AddHours(3), createdBy: "bob", key: key);
     }
 
     [Fact]
     public async Task End_not_after_start_fails_with_23514()
     {
-        var d = await CreateDealershipAsync();
+        var dealership = await CreateDealershipAsync();
 
         var exception = await Assert.ThrowsAsync<PostgresException>(() =>
-            InsertAsync(d, d.Technicians[0].Id, d.Bays[0].Id, d.Vehicles[0].Id, NineOClock, NineOClock));
+            InsertAsync(dealership, dealership.Technicians[0].Id, dealership.Bays[0].Id, dealership.Vehicles[0].Id, NineOClock, NineOClock));
 
         Assert.Equal("23514", exception.SqlState);
         Assert.Equal(AppointmentConstraints.EndAfterStart, exception.ConstraintName);
