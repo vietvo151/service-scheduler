@@ -77,6 +77,26 @@ public sealed class BookingConcurrencyTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task Twelve_parallel_bookings_with_six_technicians_and_six_bays_book_exactly_six()
+    {
+        await using var db = postgres.CreateDbContext();
+        var d = await TestData.CreateDealershipAsync(db, technicians: 6, bays: 6, vehicles: 12);
+        await using var factory = CreateFactory();
+        using var advisor = factory.CreateClient(Caller.Advisor(d.Dealership.Id));
+
+        var responses = await ParallelRequests.SendTogetherAsync(12, index => advisor.BookAsync(d, NineBerlin, vehicle: index));
+
+        Assert.Equal(6, responses.Count(response => response.StatusCode == HttpStatusCode.Created));
+        Assert.Equal(Enumerable.Repeat<string?>("slot_unavailable", 6), await ConflictCodesAsync(responses));
+        var rows = await db.Appointments.AsNoTracking()
+            .Where(appointment => appointment.DealershipId == d.Dealership.Id)
+            .ToListAsync(TestContext.Current.CancellationToken);
+        Assert.Equal(6, rows.Count);
+        Assert.Equal(6, rows.Select(row => row.TechnicianId).Distinct().Count());
+        Assert.Equal(6, rows.Select(row => row.BayId).Distinct().Count());
+    }
+
+    [Fact]
     public async Task Parallel_bookings_of_one_vehicle_at_different_dealerships_give_one_201_and_vehicle_busy()
     {
         await using var db = postgres.CreateDbContext();

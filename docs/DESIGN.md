@@ -132,7 +132,7 @@ sequenceDiagram
     Ap->>Db: load dealership + hours, service type (else 404)
     Ap->>Do: end = start + duration · BookingRules.Validate → 422?
     Ap->>Db: any qualified tech + suitable bay at all? (else 422)
-    loop up to 3 attempts
+    loop until no free pair (at most one INSERT per candidate technician and bay)
         Ap->>Db: free qualified techs + free suitable bays, ordered
         Ap->>Db: INSERT … ON CONFLICT DO NOTHING (first tech, first bay)
         Note over Ap,Db: no row → key exists now? replay.<br/>Else next attempt re-queries: vehicle busy → 409 vehicle_busy,<br/>named tech busy → 409 technician_busy.
@@ -143,6 +143,7 @@ sequenceDiagram
 - The INSERT is one autocommit `INSERT … ON CONFLICT DO NOTHING`; no transaction is held open. A plain INSERT would deadlock under contention (§1).
 - A technician named by an advisor gets no fallback: if busy, 409 `technician_busy`.
 - Candidates are ordered by name, then id, so assignment is deterministic and testable.
+- A lost INSERT returns only after the winning booking commits, so the re-query sees it and takes the next free pair. Each loss means a committed booking now holds a candidate technician, a candidate bay or the vehicle, so the loop runs at most once per candidate technician and bay, and a burst fills every free pair.
 - **Cancel** (`POST /appointments/{id}/cancel`) is allowed before the start time. It sets `Cancelled`, `cancelled_at_utc` and `cancelled_by`; repeating it returns 200 with no change, keeping the first cancel's time and actor; at or after the start it returns 422 `appointment_already_started`. The `xmin` concurrency token guards against racing updates: a cancel that loses the race reloads once, sees the appointment already cancelled and returns 200, so `scheduler.appointments.cancelled` counts only saved cancels.
 
 ## 5. Data model
@@ -319,7 +320,7 @@ Any OTLP-native backend (Grafana Cloud, Honeycomb, Datadog, Azure Monitor and ot
 | DST gaps and overlaps | Requests carry offsets; windows are converted per date; a local time in a spring gap moves forward by the gap and a repeated autumn hour takes its first occurrence (`ZonedTime`); DST tests |
 | The image lacks tzdata, so IANA zones don't resolve | Non-chiseled `aspnet:10.0` image; readiness resolves every dealership zone |
 | Availability shows a slot that then returns 409 | Expected; the client refreshes availability |
-| Heavy contention exhausts 3 attempts | Rare at dealership volume; returns 409, and the client retries with the same key |
+| A burst for one slot | Each lost INSERT re-queries and takes the next free pair by name then id, so the burst fills every free pair; the rest get 409 `slot_unavailable` |
 | Personal data in logs or traces | Ids only; no request-body logging |
 | Concurrent migrations from several instances | EF Core's migration lock; in production, migrations run as a deploy step |
 
@@ -334,7 +335,7 @@ The API is stateless and scales horizontally. PostgreSQL coordinates, by design.
 
 ## 13. Performance
 
-- A booking costs about 9–10 indexed round trips (vehicle, idempotency key, dealership, service type, qualified-technician and suitable-bay existence checks, vehicle-busy, free technician, free bay) and one `INSERT … ON CONFLICT DO NOTHING`, plus a key re-check before any 409, with no long transaction.
+- A booking costs about 9–10 indexed round trips (vehicle, idempotency key, dealership, service type, qualified-technician and suitable-bay counts, vehicle-busy, free technician, free bay) and one `INSERT … ON CONFLICT DO NOTHING`, plus a key re-check before any 409, with no long transaction.
 - The constraint GiST indexes also serve the "is it free" queries.
 - Availability is one query per resource set plus in-memory work over a few dozen resources and about 40 slots.
 - Target: p95 under 100 ms on compose hardware, measured by the booking span.
