@@ -1,4 +1,5 @@
 using ServiceScheduler.Api.Common.Persistence;
+using ServiceScheduler.Domain.Appointments;
 using ServiceScheduler.Domain.Catalog;
 using ServiceScheduler.Domain.Customers;
 
@@ -99,5 +100,36 @@ public static class TestData
         await db.SaveChangesAsync();
 
         return new TestDealership(dealership, serviceType, technicianList, bayList, customer, vehicleList);
+    }
+
+    public static async Task<Appointment> AddAppointmentAsync(
+        SchedulerDbContext db,
+        TestDealership dealership,
+        DateTimeOffset startUtc,
+        int technician = 0,
+        int bay = 0,
+        int vehicle = 0,
+        bool cancelled = false)
+    {
+        var appointment = new Appointment
+        {
+            Id = Guid.CreateVersion7(),
+            CustomerId = dealership.Customer.Id,
+            VehicleId = dealership.Vehicles[vehicle].Id,
+            DealershipId = dealership.Dealership.Id,
+            ServiceTypeId = dealership.ServiceType.Id,
+            TechnicianId = dealership.Technicians[technician].Id,
+            BayId = dealership.Bays[bay].Id,
+            StartUtc = startUtc,
+            EndUtc = startUtc.AddMinutes(dealership.ServiceType.DurationMinutes),
+            Status = cancelled ? AppointmentStatus.Cancelled : AppointmentStatus.Confirmed,
+            CreatedBy = "test",
+            IdempotencyKey = Guid.NewGuid().ToString("N"),
+            RequestHash = "test",
+            CreatedAtUtc = startUtc,
+        };
+        db.Add(appointment);
+        await db.SaveChangesAsync();
+        return appointment;
     }
 }

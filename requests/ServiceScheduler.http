@@ -1,4 +1,7 @@
 @ServiceScheduler.Api_HostAddress = http://localhost:8080
+@northside = 00000000-0000-7000-8000-000000000101
+@evBatteryCheck = 00000000-0000-7000-8000-000000000504
+@date = 2027-01-12
 
 GET {{ServiceScheduler.Api_HostAddress}}/health/live
 
@@ -20,6 +23,10 @@ GET {{ServiceScheduler.Api_HostAddress}}/dealerships/{{dealerships.response.body
 
 # @name serviceTypes
 GET {{ServiceScheduler.Api_HostAddress}}/service-types
+
+###
+
+GET {{ServiceScheduler.Api_HostAddress}}/dealerships/{{northside}}/availability?serviceTypeId={{evBatteryCheck}}&date={{date}}
 
 ###
 

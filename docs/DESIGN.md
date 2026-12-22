@@ -190,6 +190,8 @@ JSON. Errors are RFC 9457 ProblemDetails with a `code` extension. Request instan
 | `GET /health/live`, `GET /health/ready` | anyone |
 | `POST /dev/tokens/{seededUser}` | anyone, **Development only**; returns 404 in any other environment |
 
+Availability answers 422 `service_not_offered` like booking does, and returns 200 with empty `slots` for a closed day or a date outside the bookable range (past, or more than 90 days ahead).
+
 | Status | Codes |
 |---|---|
 | 201 | created or replayed |
