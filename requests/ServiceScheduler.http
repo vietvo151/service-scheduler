@@ -1,72 +1,161 @@
-@ServiceScheduler.Api_HostAddress = http://localhost:8080
+@host = http://localhost:8080
+@date = 2027-01-12
 @northside = 00000000-0000-7000-8000-000000000101
 @evBatteryCheck = 00000000-0000-7000-8000-000000000504
+@aliceEv = 00000000-0000-7000-8000-000000000702
+@bobCar = 00000000-0000-7000-8000-000000000703
+@aliceKey = alice-ev-check-1
+@bobKey = bob-ev-check-1
+@bobKeyAgain = bob-ev-check-2
 @oilAndFilter = 00000000-0000-7000-8000-000000000501
 @aliceCar = 00000000-0000-7000-8000-000000000701
 @northsideTechnician1 = 00000000-0000-7000-8000-000000000401
-@aliceKey = alice-oil-change-1
 @advisorKey = advisor-oil-change-1
-@date = 2027-01-12
 
-GET {{ServiceScheduler.Api_HostAddress}}/health/live
-
-###
-
-GET {{ServiceScheduler.Api_HostAddress}}/health/ready
-
-###
-
-# @name dealerships
-GET {{ServiceScheduler.Api_HostAddress}}/dealerships
-
-###
-
-# @name dealership
-GET {{ServiceScheduler.Api_HostAddress}}/dealerships/{{dealerships.response.body.$[0].id}}
-
-###
-
-# @name serviceTypes
-GET {{ServiceScheduler.Api_HostAddress}}/service-types
-
-###
-
-GET {{ServiceScheduler.Api_HostAddress}}/dealerships/{{northside}}/availability?serviceTypeId={{evBatteryCheck}}&date={{date}}
-
-###
+### 0. Tokens: set @date to a weekday within the next 90 days; change @aliceKey, @bobKey and @bobKeyAgain to rerun on the same database; expect 200 each
 
 # @name alice
-POST {{ServiceScheduler.Api_HostAddress}}/dev/tokens/alice
+POST {{host}}/dev/tokens/alice
 
 ###
 
 # @name bob
-POST {{ServiceScheduler.Api_HostAddress}}/dev/tokens/bob
+POST {{host}}/dev/tokens/bob
 
 ###
 
 # @name advisorNorthside
-POST {{ServiceScheduler.Api_HostAddress}}/dev/tokens/advisor-northside
+POST {{host}}/dev/tokens/advisor-northside
 
-###
+### 1. Alice books the first free EV battery check slot: expect 200, 201, then 201 replayed with the same id
 
-# @name admin
-POST {{ServiceScheduler.Api_HostAddress}}/dev/tokens/admin
-
-###
-
-# @name aliceMe
-GET {{ServiceScheduler.Api_HostAddress}}/customers/me
+# @name availability
+GET {{host}}/dealerships/{{northside}}/availability?serviceTypeId={{evBatteryCheck}}&date={{date}}
 Authorization: Bearer {{alice.response.body.$.accessToken}}
 
 ###
 
-GET {{ServiceScheduler.Api_HostAddress}}/customers?email=alice@example.com
+# @name aliceBooks
+POST {{host}}/appointments
+Authorization: Bearer {{alice.response.body.$.accessToken}}
+Idempotency-Key: {{aliceKey}}
+Content-Type: application/json
+
+{
+  "vehicleId": "{{aliceEv}}",
+  "dealershipId": "{{northside}}",
+  "serviceTypeId": "{{evBatteryCheck}}",
+  "startTime": "{{availability.response.body.$.slots[0].startUtc}}"
+}
+
+###
+
+# @name aliceReplay
+POST {{host}}/appointments
+Authorization: Bearer {{alice.response.body.$.accessToken}}
+Idempotency-Key: {{aliceKey}}
+Content-Type: application/json
+
+{
+  "vehicleId": "{{aliceEv}}",
+  "dealershipId": "{{northside}}",
+  "serviceTypeId": "{{evBatteryCheck}}",
+  "startTime": "{{availability.response.body.$.slots[0].startUtc}}"
+}
+
+### 2. Bob books Alice's slot: expect 409 slot_unavailable
+
+# @name bobBooks
+POST {{host}}/appointments
+Authorization: Bearer {{bob.response.body.$.accessToken}}
+Idempotency-Key: {{bobKey}}
+Content-Type: application/json
+
+{
+  "vehicleId": "{{bobCar}}",
+  "dealershipId": "{{northside}}",
+  "serviceTypeId": "{{evBatteryCheck}}",
+  "startTime": "{{availability.response.body.$.slots[0].startUtc}}"
+}
+
+### 3. The Northside advisor sees the day and cancels Alice's booking: expect 200, 200
+
+# @name daySheet
+GET {{host}}/appointments?dealershipId={{northside}}&from={{date}}T00:00:00-06:00&to={{date}}T23:59:59-06:00
 Authorization: Bearer {{advisorNorthside.response.body.$.accessToken}}
 
 ###
 
-POST {{ServiceScheduler.Api_HostAddress}}/customers
+# @name cancelAlice
+POST {{host}}/appointments/{{aliceBooks.response.body.$.id}}/cancel
+Authorization: Bearer {{advisorNorthside.response.body.$.accessToken}}
+
+### 4. Bob books the freed slot, then the advisor cancels it so the walkthrough can run again with new keys: expect 201, 200
+
+# @name bobBooksAgain
+POST {{host}}/appointments
+Authorization: Bearer {{bob.response.body.$.accessToken}}
+Idempotency-Key: {{bobKeyAgain}}
+Content-Type: application/json
+
+{
+  "vehicleId": "{{bobCar}}",
+  "dealershipId": "{{northside}}",
+  "serviceTypeId": "{{evBatteryCheck}}",
+  "startTime": "{{availability.response.body.$.slots[0].startUtc}}"
+}
+
+###
+
+# @name cancelBob
+POST {{host}}/appointments/{{bobBooksAgain.response.body.$.id}}/cancel
+Authorization: Bearer {{advisorNorthside.response.body.$.accessToken}}
+
+### More requests: health and OpenAPI
+
+GET {{host}}/health/live
+
+###
+
+GET {{host}}/health/ready
+
+###
+
+GET {{host}}/openapi/v1.json
+Accept: application/json
+
+### More requests: catalog
+
+# @name dealerships
+GET {{host}}/dealerships
+
+###
+
+GET {{host}}/dealerships/{{dealerships.response.body.$[0].id}}
+
+###
+
+GET {{host}}/service-types
+
+### More requests: customers and vehicles
+
+# @name admin
+POST {{host}}/dev/tokens/admin
+
+###
+
+# @name aliceMe
+GET {{host}}/customers/me
+Authorization: Bearer {{alice.response.body.$.accessToken}}
+
+###
+
+GET {{host}}/customers?email=alice@example.com
+Authorization: Bearer {{advisorNorthside.response.body.$.accessToken}}
+
+###
+
+POST {{host}}/customers
 Authorization: Bearer {{advisorNorthside.response.body.$.accessToken}}
 Content-Type: application/json
 
@@ -78,12 +167,12 @@ Content-Type: application/json
 
 ###
 
-GET {{ServiceScheduler.Api_HostAddress}}/customers/{{aliceMe.response.body.$.id}}/vehicles
+GET {{host}}/customers/{{aliceMe.response.body.$.id}}/vehicles
 Authorization: Bearer {{alice.response.body.$.accessToken}}
 
 ###
 
-POST {{ServiceScheduler.Api_HostAddress}}/customers/{{aliceMe.response.body.$.id}}/vehicles
+POST {{host}}/customers/{{aliceMe.response.body.$.id}}/vehicles
 Authorization: Bearer {{alice.response.body.$.accessToken}}
 Content-Type: application/json
 
@@ -94,39 +183,14 @@ Content-Type: application/json
   "year": 2023
 }
 
-###
+### More requests: appointments
 
-# @name aliceBooks
-POST {{ServiceScheduler.Api_HostAddress}}/appointments
+GET {{host}}/appointments/{{aliceBooks.response.body.$.id}}
 Authorization: Bearer {{alice.response.body.$.accessToken}}
-Idempotency-Key: {{aliceKey}}
-Content-Type: application/json
-
-{
-  "vehicleId": "{{aliceCar}}",
-  "dealershipId": "{{northside}}",
-  "serviceTypeId": "{{oilAndFilter}}",
-  "startTime": "{{date}}T09:00:00-06:00"
-}
 
 ###
 
-# @name aliceBooksAgain
-POST {{ServiceScheduler.Api_HostAddress}}/appointments
-Authorization: Bearer {{alice.response.body.$.accessToken}}
-Idempotency-Key: {{aliceKey}}
-Content-Type: application/json
-
-{
-  "vehicleId": "{{aliceCar}}",
-  "dealershipId": "{{northside}}",
-  "serviceTypeId": "{{oilAndFilter}}",
-  "startTime": "{{date}}T09:00:00-06:00"
-}
-
-###
-
-POST {{ServiceScheduler.Api_HostAddress}}/appointments
+POST {{host}}/appointments
 Authorization: Bearer {{advisorNorthside.response.body.$.accessToken}}
 Idempotency-Key: {{advisorKey}}
 Content-Type: application/json
@@ -138,25 +202,3 @@ Content-Type: application/json
   "startTime": "{{date}}T11:00:00-06:00",
   "technicianId": "{{northsideTechnician1}}"
 }
-
-###
-
-GET {{ServiceScheduler.Api_HostAddress}}/appointments/{{aliceBooks.response.body.$.id}}
-Authorization: Bearer {{alice.response.body.$.accessToken}}
-
-###
-
-GET {{ServiceScheduler.Api_HostAddress}}/appointments?dealershipId={{northside}}&from={{date}}T00:00:00-06:00&to={{date}}T23:59:59-06:00
-Authorization: Bearer {{advisorNorthside.response.body.$.accessToken}}
-
-###
-
-POST {{ServiceScheduler.Api_HostAddress}}/appointments/{{aliceBooks.response.body.$.id}}/cancel
-Authorization: Bearer {{advisorNorthside.response.body.$.accessToken}}
-
-###
-
-GET {{ServiceScheduler.Api_HostAddress}}/openapi/v1.json
-Accept: application/json
-
-###
