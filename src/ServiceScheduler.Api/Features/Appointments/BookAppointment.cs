@@ -1,8 +1,10 @@
+using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
 
 using ServiceScheduler.Api.Common.Auth;
 using ServiceScheduler.Api.Common.Persistence;
 using ServiceScheduler.Api.Common.Problems;
+using ServiceScheduler.Api.Common.Telemetry;
 using ServiceScheduler.Domain.Appointments;
 using ServiceScheduler.Domain.Catalog;
 using ServiceScheduler.Domain.Customers;
@@ -10,12 +12,37 @@ using ServiceScheduler.Domain.Scheduling;
 
 namespace ServiceScheduler.Api.Features.Appointments;
 
-public sealed class BookAppointmentHandler(SchedulerDbContext db, TimeProvider time)
+public sealed class BookAppointmentHandler(SchedulerDbContext db, TimeProvider time, SchedulerMetrics metrics)
 {
     private const int MaxIdempotencyKeyLength = 255;
     private const int MaxAttempts = 3;
 
+    private int insertsTried;
+
     public async Task<IResult> HandleAsync(Caller caller, string? idempotencyKey, BookAppointmentRequest request, CancellationToken cancellationToken)
+    {
+        using var activity = SchedulerTelemetry.ActivitySource.StartActivity("appointments.book");
+        activity?.SetTag("dealership.id", request.DealershipId.ToString("D"));
+        activity?.SetTag("service_type.id", request.ServiceTypeId.ToString("D"));
+
+        var result = await BookAsync(caller, idempotencyKey, request, cancellationToken);
+
+        var outcome = OutcomeOf(result);
+        activity?.SetTag("booking.attempts", insertsTried);
+        activity?.SetTag("booking.outcome", outcome);
+        if (result is ProblemHttpResult { StatusCode: StatusCodes.Status409Conflict })
+        {
+            metrics.Conflict(outcome);
+        }
+        else if (outcome == BookingOutcomes.Created)
+        {
+            metrics.Booked();
+        }
+
+        return result;
+    }
+
+    private async Task<IResult> BookAsync(Caller caller, string? idempotencyKey, BookAppointmentRequest request, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(idempotencyKey))
         {
@@ -151,6 +178,8 @@ public sealed class BookAppointmentHandler(SchedulerDbContext db, TimeProvider t
         Assignment assignment,
         CancellationToken cancellationToken)
     {
+        insertsTried++;
+        metrics.BookingAttempt();
         var now = time.GetUtcNow();
         var appointment = new Appointment
         {
@@ -206,6 +235,13 @@ public sealed class BookAppointmentHandler(SchedulerDbContext db, TimeProvider t
         return new ReplayedResult(TypedResults.Created($"/appointments/{existing.Id}", response));
     }
 
+    private static string OutcomeOf(IResult result) => result switch
+    {
+        ReplayedResult => BookingOutcomes.Replayed,
+        ProblemHttpResult problem => problem.ProblemDetails.Extensions.TryGetValue("code", out var code) ? (string)code! : BookingOutcomes.NotFound,
+        _ => BookingOutcomes.Created,
+    };
+
     private static IResult Conflict(string code) => Problems.WithCode(StatusCodes.Status409Conflict, code);
 
     private static bool IsWellFormed(string idempotencyKey) =>
@@ -234,4 +270,11 @@ public sealed class BookAppointmentHandler(SchedulerDbContext db, TimeProvider t
             return created.ExecuteAsync(httpContext);
         }
     }
+}
+
+internal static class BookingOutcomes
+{
+    public const string Created = "created";
+    public const string Replayed = "replayed";
+    public const string NotFound = "not_found";
 }

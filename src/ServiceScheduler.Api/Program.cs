@@ -31,6 +31,7 @@ builder.Services.AddDbContext<SchedulerDbContext>(options =>
     SchedulerDbContext.Configure(options, builder.Configuration.GetConnectionString("Scheduler")));
 builder.AddSchedulerHealthChecks();
 builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddSingleton<SchedulerMetrics>();
 builder.Services.AddScoped<BookAppointmentHandler>();
 
 var app = builder.Build();

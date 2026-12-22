@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Net.Http.Json;
 using System.Text.Json;
 
@@ -14,7 +15,8 @@ public static class BookingClient
         int vehicle = 0,
         string? idempotencyKey = null,
         Guid? technicianId = null,
-        Guid? serviceTypeId = null)
+        Guid? serviceTypeId = null,
+        ActivityTraceId? traceId = null)
     {
         var body = new
         {
@@ -24,15 +26,20 @@ public static class BookingClient
             startTime,
             technicianId,
         };
-        return client.PostBookingAsync(body, idempotencyKey ?? Guid.NewGuid().ToString());
+        return client.PostBookingAsync(body, idempotencyKey ?? Guid.NewGuid().ToString(), traceId);
     }
 
-    public static async Task<HttpResponseMessage> PostBookingAsync(this HttpClient client, object body, string? idempotencyKey)
+    public static async Task<HttpResponseMessage> PostBookingAsync(this HttpClient client, object body, string? idempotencyKey, ActivityTraceId? traceId = null)
     {
         using var request = new HttpRequestMessage(HttpMethod.Post, "/appointments") { Content = JsonContent.Create(body) };
         if (idempotencyKey is not null)
         {
             request.Headers.TryAddWithoutValidation(IdempotencyHeaders.Key, idempotencyKey);
+        }
+
+        if (traceId is { } trace)
+        {
+            request.Headers.Add("traceparent", $"00-{trace}-{ActivitySpanId.CreateRandom()}-01");
         }
 
         return await client.SendAsync(request, TestContext.Current.CancellationToken);
