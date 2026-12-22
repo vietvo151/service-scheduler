@@ -146,6 +146,11 @@ Authorization: Bearer {{alice.response.body.$.accessToken}}
 
 ###
 
+GET {{ServiceScheduler.Api_HostAddress}}/appointments?dealershipId={{northside}}&from={{date}}T00:00:00-06:00&to={{date}}T23:59:59-06:00
+Authorization: Bearer {{advisorNorthside.response.body.$.accessToken}}
+
+###
+
 POST {{ServiceScheduler.Api_HostAddress}}/appointments/{{aliceBooks.response.body.$.id}}/cancel
 Authorization: Bearer {{advisorNorthside.response.body.$.accessToken}}
 

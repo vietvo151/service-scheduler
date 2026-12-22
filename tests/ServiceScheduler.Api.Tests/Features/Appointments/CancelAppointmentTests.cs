@@ -9,6 +9,7 @@ using Microsoft.Extensions.Time.Testing;
 
 using ServiceScheduler.Api.Common.Auth;
 using ServiceScheduler.Api.Features.Appointments;
+using ServiceScheduler.Domain.Appointments;
 
 namespace ServiceScheduler.Api.Tests.Features.Appointments;
 
@@ -213,9 +214,28 @@ public sealed class CancelAppointmentTests(PostgresFixture postgres)
         var responses = await ParallelRequests.SendTogetherAsync(10, _ => CancelAsync(customer, id));
 
         Assert.All(responses, response => Assert.Equal(HttpStatusCode.OK, response.StatusCode));
-        var cancelledAt = await Task.WhenAll(responses.Select(async response => (await BodyAsync(response)).GetProperty("cancelledAtUtc").GetString()));
-        Assert.Single(cancelledAt.Distinct());
+        var stored = await db.Appointments.AsNoTracking()
+            .Where(appointment => appointment.Id == id)
+            .Select(appointment => new { appointment.Status, appointment.CancelledBy })
+            .SingleAsync(TestContext.Current.CancellationToken);
+        Assert.Equal(AppointmentStatus.Cancelled, stored.Status);
+        Assert.Equal($"customer-{d.Customer.Id}", stored.CancelledBy);
         Assert.Equal(1, metrics.Total("scheduler.appointments.cancelled"));
+    }
+
+    [Fact]
+    public async Task Missing_token_on_cancel_returns_401()
+    {
+        await using var db = postgres.CreateDbContext();
+        var d = await TestData.CreateDealershipAsync(db);
+        await using var factory = CreateFactory();
+        var id = await BookAsCustomerAsync(factory, d);
+        using var anonymous = factory.CreateClient();
+
+        var response = await CancelAsync(anonymous, id);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        Assert.Null(await CancelledByAsync(id));
     }
 
     [Fact]

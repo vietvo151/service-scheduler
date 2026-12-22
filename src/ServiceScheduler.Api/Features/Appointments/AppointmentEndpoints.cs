@@ -16,6 +16,11 @@ public static class AppointmentEndpoints
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status409Conflict)
             .ProducesProblem(StatusCodes.Status422UnprocessableEntity);
+        appointments.MapGet("", ListAppointments.HandleAsync)
+            .RequireAuthorization(Policies.AnyRole)
+            .Produces<IReadOnlyList<AppointmentResponse>>()
+            .ProducesValidationProblem()
+            .ProducesProblem(StatusCodes.Status404NotFound);
         appointments.MapGet("{id:guid}", GetAppointment.HandleAsync)
             .RequireAuthorization(Policies.AnyRole)
             .Produces<AppointmentResponse>()

@@ -192,6 +192,8 @@ JSON. Errors are RFC 9457 ProblemDetails with a `code` extension. Request instan
 | `GET /health/live`, `GET /health/ready` | anyone |
 | `POST /dev/tokens/{seededUser}` | anyone, **Development only**; returns 404 in any other environment |
 
+The list takes `from` and `to` as required instants with an offset (`from < to`, at most 31 days, `from ≤ startUtc < to`), orders by `startUtc` then `id`, has no paging; an advisor asking for another dealership gets 404.
+
 Availability answers 422 `service_not_offered` like booking does, and returns 200 with empty `slots` for a closed day or a date outside the bookable range (past, or more than 90 days ahead).
 
 | Status | Codes |
