@@ -230,6 +230,20 @@ public sealed class BookAppointmentTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task Dealership_without_qualified_technician_returns_422_service_not_offered()
+    {
+        await using var db = postgres.CreateDbContext();
+        var d = await TestData.CreateDealershipAsync(db, technicians: 0);
+        await using var factory = CreateFactory();
+        using var client = factory.CreateClient(Caller.Customer(d.Customer.Id));
+
+        var response = await client.BookAsync(d, NineBerlin);
+
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, response.StatusCode);
+        Assert.Equal("service_not_offered", await response.ProblemCodeAsync());
+    }
+
+    [Fact]
     public async Task Named_unqualified_technician_returns_422_technician_not_qualified()
     {
         await using var db = postgres.CreateDbContext();
