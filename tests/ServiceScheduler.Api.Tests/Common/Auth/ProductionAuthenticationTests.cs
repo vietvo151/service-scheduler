@@ -2,7 +2,10 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Text.Json;
 
+using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 
 using ServiceScheduler.Api.Common.Auth;
 using ServiceScheduler.Api.Features.DevTokens;
@@ -87,5 +90,17 @@ public sealed class ProductionAuthenticationTests(PostgresFixture postgres)
     {
         var json = await client.GetStringAsync("/openapi/v1.json", TestContext.Current.CancellationToken);
         return JsonDocument.Parse(json);
+    }
+
+    [Fact]
+    public async Task Production_binds_identity_provider_options_from_configuration()
+    {
+        await using var factory = new ApiFactory(postgres.ConnectionString, "Production");
+
+        var options = factory.Services.GetRequiredService<IOptionsMonitor<JwtBearerOptions>>().Get(JwtBearerDefaults.AuthenticationScheme);
+
+        Assert.Equal("https://idp.example.test/", options.Authority);
+        Assert.Equal(DevTokenIssuer.Audience, options.Audience);
+        Assert.False(options.MapInboundClaims);
     }
 }
