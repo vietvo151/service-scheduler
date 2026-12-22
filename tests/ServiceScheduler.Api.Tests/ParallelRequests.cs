@@ -5,7 +5,7 @@ public static class ParallelRequests
     public static async Task<HttpResponseMessage[]> SendTogetherAsync(int count, Func<int, Task<HttpResponseMessage>> send)
     {
         var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var started = new CountdownEvent(count);
+        using var started = new CountdownEvent(count);
         var requests = Enumerable.Range(0, count)
             .Select(index => Task.Run(async () =>
             {

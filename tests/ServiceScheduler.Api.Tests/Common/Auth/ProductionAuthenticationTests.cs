@@ -102,5 +102,7 @@ public sealed class ProductionAuthenticationTests(PostgresFixture postgres)
         Assert.Equal("https://idp.example.test/", options.Authority);
         Assert.Equal(DevTokenIssuer.Audience, options.Audience);
         Assert.False(options.MapInboundClaims);
+        Assert.Null(options.TokenValidationParameters.IssuerSigningKey);
+        Assert.Null(options.TokenValidationParameters.ValidIssuer);
     }
 }

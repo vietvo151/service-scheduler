@@ -47,7 +47,6 @@ if (app.Environment.IsDevelopment())
     app.MapDevTokenEndpoints();
 }
 
-
 await app.InitializeDatabaseAsync();
 
 app.Run();
