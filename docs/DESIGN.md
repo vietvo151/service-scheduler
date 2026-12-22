@@ -109,7 +109,7 @@ docker-compose.yml (demo defaults inline) · Dockerfile · .env.example (optiona
 
 | Component | Responsibility |
 |---|---|
-| **Domain** | Entities and rules. `BookingRules` checks the grid, the horizon, and fit inside the local opening window, converting through `TimeZoneInfo` with DST handled. `AvailabilityCalculator` is a pure function from window, resources and bookings to free starts. `Appointment.Cancel(now)` holds the state rules. Depends only on the BCL; takes `TimeProvider`. |
+| **Domain** | Entities and rules. `BookingRules` checks the grid, the horizon, and fit inside the local opening window, converting through `TimeZoneInfo` with DST handled. `AvailabilityCalculator` is a pure function from window, resources and bookings to free starts. `Appointment.Cancel(cancelledBy, now)` holds the state rules. Depends only on the BCL; takes `TimeProvider`. |
 | **Catalog** | Anonymous reads of dealerships (time zone, opening hours) and service types. |
 | **Availability** | Loads one day's window, qualified technicians, suitable bays and their bookings, then calls `AvailabilityCalculator`. The result is advisory. |
 | **Appointments** | Book (§4), get, list by date range, cancel. |

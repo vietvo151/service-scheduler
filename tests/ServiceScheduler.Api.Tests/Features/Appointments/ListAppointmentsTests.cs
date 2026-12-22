@@ -1,8 +1,16 @@
 using System.Net;
+using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Security.Claims;
 using System.Text.Json;
 
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.IdentityModel.JsonWebTokens;
+using Microsoft.IdentityModel.Tokens;
+
 using ServiceScheduler.Api.Common.Auth;
+using ServiceScheduler.Api.Features.DevTokens;
 
 namespace ServiceScheduler.Api.Tests.Features.Appointments;
 
@@ -100,6 +108,39 @@ public sealed class ListAppointmentsTests(PostgresFixture postgres)
         var response = await ListAsync(advisor, $"dealershipId={seeded.D2.Dealership.Id}&from=2027-01-12T00:00:00Z&to=2027-01-14T00:00:00Z");
 
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Advisor_with_malformed_dealership_claim_gets_404()
+    {
+        await SeedAsync();
+        var time = TestClock.Create();
+        await using var factory = new ApiFactory(postgres.ConnectionString, timeProvider: time);
+        var now = time.GetUtcNow().UtcDateTime;
+        var token = new JsonWebTokenHandler().CreateToken(new SecurityTokenDescriptor
+        {
+            Subject = new ClaimsIdentity(
+            [
+                new Claim(SchedulerClaims.Subject, "advisor-malformed"),
+                new Claim(SchedulerClaims.Role, Roles.ServiceAdvisor),
+                new Claim(SchedulerClaims.DealershipId, "x"),
+            ]),
+            Issuer = DevTokenIssuer.Issuer,
+            Audience = DevTokenIssuer.Audience,
+            IssuedAt = now,
+            NotBefore = now,
+            Expires = now + DevTokenIssuer.Lifetime,
+            SigningCredentials = new SigningCredentials(
+                DevTokenIssuer.SigningKey(factory.Services.GetRequiredService<IConfiguration>()),
+                SecurityAlgorithms.HmacSha256),
+        });
+        using var advisor = factory.CreateClient();
+        advisor.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+
+        var response = await ListAsync(advisor, "from=2027-01-12T00:00:00Z&to=2027-01-14T00:00:00Z");
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        Assert.DoesNotContain("startUtc", await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
     }
 
     [Fact]

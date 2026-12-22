@@ -58,7 +58,7 @@ public static class ListAppointments
         if (caller.IsAdvisor)
         {
             dealershipId ??= caller.DealershipId;
-            if (dealershipId != caller.DealershipId)
+            if (dealershipId is null || dealershipId != caller.DealershipId)
             {
                 return Problems.NotFound();
             }
