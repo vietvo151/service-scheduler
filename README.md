@@ -4,7 +4,7 @@ A backend that books vehicle service appointments at dealerships. The design is 
 
 ## Quick start
 
-Needs only Docker and curl. No `.env`, no SDK.
+Needs Docker and curl, plus bash for the walkthrough script (Git Bash or WSL on Windows). No `.env`, no SDK.
 
 ```bash
 docker compose up --build
@@ -20,8 +20,8 @@ Compose migrates the database and seeds the demo data (the Northside Motors and 
 | Logs, traces and metrics (Aspire dashboard) | http://localhost:18888 |
 
 1. Open http://localhost:8080/scalar.
-2. Get a token: `curl -X POST http://localhost:8080/dev/tokens/alice`. Paste the `accessToken` into Scalar's Bearer box.
-3. Or skip the UI and run the whole walkthrough: `./scripts/walkthrough.sh`.
+2. In a second terminal, once the API is healthy, get a token: `curl -X POST http://localhost:8080/dev/tokens/alice`. Paste the `accessToken` into Scalar's Bearer box.
+3. Or skip the UI and run the whole walkthrough in that second terminal: `./scripts/walkthrough.sh`.
 
 ## Walkthrough
 
