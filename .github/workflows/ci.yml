@@ -50,6 +50,12 @@ jobs:
       run: curl -fsS http://localhost:8080/health/ready
     - name: Check the seeded catalog
       run: curl -fsS http://localhost:8080/dealerships | grep -q "Northside Motors"
+    - name: Get a token and call GET /customers/me
+      run: |
+        token=$(curl -fsS -X POST http://localhost:8080/dev/tokens/alice | grep -o '"accessToken":"[^"]*"' | cut -d'"' -f4)
+        curl -fsS -H "Authorization: Bearer $token" http://localhost:8080/customers/me | grep -q '"email":"alice@example.com"'
+    - name: Run the walkthrough
+      run: ./scripts/walkthrough.sh && ./scripts/walkthrough.sh
     - name: Show logs on failure
       if: failure()
       run: docker compose logs
