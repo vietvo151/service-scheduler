@@ -8,9 +8,17 @@ namespace ServiceScheduler.Api.Common.Auth;
 
 public static class AuthenticationSetup
 {
+    public const string AuthoritySetting = "Authentication:Authority";
+    public const string AudienceSetting = "Authentication:Audience";
+
     public static WebApplicationBuilder AddSchedulerAuthentication(this WebApplicationBuilder builder)
     {
-        builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer();
+        builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer(options =>
+        {
+            options.MapInboundClaims = false;
+            options.TokenValidationParameters.NameClaimType = SchedulerClaims.Subject;
+            options.TokenValidationParameters.RoleClaimType = SchedulerClaims.Role;
+        });
         builder.Services.AddAuthorizationBuilder()
             .AddPolicy(Policies.Customer, policy => policy.RequireRole(Roles.Customer).RequireClaim(SchedulerClaims.CustomerId))
             .AddPolicy(Policies.Advisor, policy => policy.RequireRole(Roles.ServiceAdvisor).RequireClaim(SchedulerClaims.DealershipId))
@@ -21,8 +29,34 @@ public static class AuthenticationSetup
         {
             AddDevelopmentTokenValidation(builder);
         }
+        else
+        {
+            AddIdentityProviderTokenValidation(builder);
+        }
 
         return builder;
+    }
+
+    public static WebApplication RequireIdentityProviderOutsideDevelopment(this WebApplication app)
+    {
+        if (!app.Environment.IsDevelopment() && string.IsNullOrWhiteSpace(app.Configuration[AuthoritySetting]))
+        {
+            throw new InvalidOperationException($"{AuthoritySetting} must be set to the identity provider's URL outside Development.");
+        }
+
+        return app;
+    }
+
+    private static void AddIdentityProviderTokenValidation(WebApplicationBuilder builder)
+    {
+        var authority = builder.Configuration[AuthoritySetting];
+        var audience = builder.Configuration[AudienceSetting] ?? DevTokenIssuer.Audience;
+        builder.Services.AddOptions<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme)
+            .Configure(options =>
+            {
+                options.Authority = authority;
+                options.Audience = audience;
+            });
     }
 
     private static void AddDevelopmentTokenValidation(WebApplicationBuilder builder)
@@ -32,16 +66,12 @@ public static class AuthenticationSetup
         builder.Services.AddOptions<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme)
             .Configure<TimeProvider>((options, time) =>
             {
-                options.MapInboundClaims = false;
-                options.TokenValidationParameters = new TokenValidationParameters
-                {
-                    IssuerSigningKey = signingKey,
-                    ValidIssuer = DevTokenIssuer.Issuer,
-                    ValidAudience = DevTokenIssuer.Audience,
-                    NameClaimType = SchedulerClaims.Subject,
-                    RoleClaimType = SchedulerClaims.Role,
-                    LifetimeValidator = (notBefore, expires, _, parameters) => IsWithinLifetime(time.GetUtcNow(), notBefore, expires, parameters.ClockSkew),
-                };
+                var parameters = options.TokenValidationParameters;
+                parameters.IssuerSigningKey = signingKey;
+                parameters.ValidAlgorithms = [SecurityAlgorithms.HmacSha256];
+                parameters.ValidIssuer = DevTokenIssuer.Issuer;
+                parameters.ValidAudience = DevTokenIssuer.Audience;
+                parameters.LifetimeValidator = (notBefore, expires, _, validation) => IsWithinLifetime(time.GetUtcNow(), notBefore, expires, validation.ClockSkew);
             });
     }
 

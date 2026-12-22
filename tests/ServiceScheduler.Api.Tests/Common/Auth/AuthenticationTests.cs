@@ -2,6 +2,8 @@ using System.Net;
 using System.Net.Http.Headers;
 
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Time.Testing;
 
 using ServiceScheduler.Api.Common.Auth;
 using ServiceScheduler.Api.Features.DevTokens;
@@ -60,5 +62,20 @@ public sealed class AuthenticationTests(PostgresFixture postgres)
         var response = await client.GetAsync("/customers/me", TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Token_not_yet_valid_returns_401()
+    {
+        var time = TestClock.Create();
+        await using var factory = new ApiFactory(postgres.ConnectionString, timeProvider: time);
+        var aheadClock = new FakeTimeProvider(TestClock.Now + TimeSpan.FromHours(1));
+        var futureToken = new DevTokenIssuer(factory.Services.GetRequiredService<IConfiguration>(), aheadClock).Issue(Caller.Customer(Guid.CreateVersion7()));
+        using var client = factory.CreateClient();
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", futureToken.AccessToken);
+
+        var response = await client.GetAsync("/customers/me", TestContext.Current.CancellationToken);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
     }
 }

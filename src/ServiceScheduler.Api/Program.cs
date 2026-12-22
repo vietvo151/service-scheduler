@@ -4,6 +4,7 @@ using Scalar.AspNetCore;
 
 using ServiceScheduler.Api.Common.Auth;
 using ServiceScheduler.Api.Common.Health;
+using ServiceScheduler.Api.Common.OpenApi;
 using ServiceScheduler.Api.Common.Persistence;
 using ServiceScheduler.Api.Common.Problems;
 using ServiceScheduler.Api.Common.Telemetry;
@@ -14,7 +15,7 @@ using ServiceScheduler.Api.Features.DevTokens;
 var builder = WebApplication.CreateBuilder(args);
 
 builder.AddSchedulerTelemetry();
-builder.Services.AddOpenApi();
+builder.Services.AddOpenApi(options => options.AddBearerSecurity());
 builder.Services.AddSchedulerProblemDetails();
 builder.AddSchedulerAuthentication();
 builder.Services.ConfigureHttpJsonOptions(options => options.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
@@ -24,6 +25,8 @@ builder.AddSchedulerHealthChecks();
 builder.Services.AddSingleton(TimeProvider.System);
 
 var app = builder.Build();
+
+app.RequireIdentityProviderOutsideDevelopment();
 
 app.UseStatusCodePages();
 app.UseAuthentication();
