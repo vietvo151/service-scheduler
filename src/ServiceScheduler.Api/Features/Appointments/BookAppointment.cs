@@ -100,11 +100,12 @@ public sealed class BookAppointmentHandler(SchedulerDbContext db, TimeProvider t
         var zone = TimeZoneInfo.FindSystemTimeZoneById(dealership.TimeZone);
         var start = request.StartTime.ToUniversalTime();
         var duration = TimeSpan.FromMinutes(serviceType.DurationMinutes);
-        var range = new TimeRange(start, start + duration);
         if (BookingRules.Validate(start, duration, zone, dealership.OpeningHours, time) is { } violation)
         {
             return Problems.WithCode(StatusCodes.Status422UnprocessableEntity, RuleViolationCode(violation));
         }
+
+        var range = new TimeRange(start, start + duration);
 
         var technicians = db.QualifiedTechnicians(dealership.Id, serviceType);
         if (request.TechnicianId is { } namedTechnicianId)

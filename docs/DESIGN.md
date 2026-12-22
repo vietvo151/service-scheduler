@@ -130,7 +130,7 @@ sequenceDiagram
     Ap->>Db: load vehicle · in scope? (else 404)
     Ap->>Db: appointment for (sub, key)? → replay 201 or 422
     Ap->>Db: load dealership + hours, service type (else 404)
-    Ap->>Do: end = start + duration · BookingRules.Validate → 422?
+    Ap->>Do: BookingRules.Validate → 422? · end = start + duration
     Ap->>Db: any qualified tech + suitable bay at all? (else 422)
     loop until no free pair (at most one INSERT per candidate technician and bay)
         Ap->>Db: free qualified techs + free suitable bays, ordered
