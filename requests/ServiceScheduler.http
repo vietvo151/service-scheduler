@@ -8,6 +8,21 @@ GET {{ServiceScheduler.Api_HostAddress}}/health/ready
 
 ###
 
+# @name dealerships
+GET {{ServiceScheduler.Api_HostAddress}}/dealerships
+
+###
+
+# @name dealership
+GET {{ServiceScheduler.Api_HostAddress}}/dealerships/{{dealerships.response.body.$[0].id}}
+
+###
+
+# @name serviceTypes
+GET {{ServiceScheduler.Api_HostAddress}}/service-types
+
+###
+
 GET {{ServiceScheduler.Api_HostAddress}}/openapi/v1.json
 Accept: application/json
 
