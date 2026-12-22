@@ -97,30 +97,32 @@ public sealed class CustomerSearchTests(PostgresFixture postgres)
         var created = await TestData.CreateDealershipAsync(db);
         await using var factory = new ApiFactory(postgres.ConnectionString, timeProvider: TestClock.Create());
         using var client = factory.CreateClient(Caller.Advisor(created.Dealership.Id));
-        var tagValues = new List<string>();
+        var traceId = ActivityTraceId.CreateRandom();
+        var searchSpanStopped = new TaskCompletionSource<Activity>(TaskCreationOptions.RunContinuationsAsynchronously);
         using var listener = new ActivityListener
         {
             ShouldListenTo = source => source.Name == "Microsoft.AspNetCore",
             Sample = (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.AllDataAndRecorded,
             ActivityStopped = activity =>
             {
-                lock (tagValues)
+                if (activity.TraceId == traceId)
                 {
-                    tagValues.AddRange(activity.TagObjects.Select(tag => tag.Value?.ToString() ?? string.Empty));
+                    searchSpanStopped.TrySetResult(activity);
                 }
             },
         };
         ActivitySource.AddActivityListener(listener);
+        using var request = new HttpRequestMessage(HttpMethod.Get, $"/customers?email={Uri.EscapeDataString(created.Customer.Email)}");
+        request.Headers.Add("traceparent", $"00-{traceId}-{ActivitySpanId.CreateRandom()}-01");
 
-        var response = await client.GetAsync($"/customers?email={Uri.EscapeDataString(created.Customer.Email)}", TestContext.Current.CancellationToken);
+        var response = await client.SendAsync(request, TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        lock (tagValues)
-        {
-            Assert.NotEmpty(tagValues);
-            Assert.DoesNotContain(tagValues, value => value.Contains(created.Customer.Email, StringComparison.OrdinalIgnoreCase)
-                || value.Contains(Uri.EscapeDataString(created.Customer.Email), StringComparison.OrdinalIgnoreCase));
-        }
+        var searchSpan = await searchSpanStopped.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        var tagValues = searchSpan.TagObjects.Select(tag => tag.Value?.ToString() ?? string.Empty).ToList();
+        Assert.NotEmpty(tagValues);
+        Assert.DoesNotContain(tagValues, value => value.Contains(created.Customer.Email, StringComparison.OrdinalIgnoreCase)
+            || value.Contains(Uri.EscapeDataString(created.Customer.Email), StringComparison.OrdinalIgnoreCase));
     }
 
     private static StringContent Json(string body) => new(body, Encoding.UTF8, "application/json");
