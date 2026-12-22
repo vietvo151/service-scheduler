@@ -345,7 +345,6 @@ The API is stateless and scales horizontally. PostgreSQL coordinates, by design.
 
 - The invariant lives in the database.
 - Idempotency keys make client retries safe.
-- Npgsql's retrying execution strategy covers transient connection errors; constraint violations are never retried as transient.
 - Readiness gates traffic.
 - Graceful shutdown drains requests.
 - Compose healthchecks order startup.
@@ -370,6 +369,7 @@ The API is stateless and scales horizontally. PostgreSQL coordinates, by design.
 6. Several services in one appointment; least-loaded technician assignment.
 7. Notifications through an outbox; an audit log; GDPR erasure and anonymisation.
 8. Deployment target (container platform, managed PostgreSQL) and dashboards.
+9. **Transient faults:** Npgsql's retrying execution strategy (`EnableRetryOnFailure`) for dropped connections and failovers; constraint violations stay non-transient, and the idempotency key keeps a retried booking single.
 
 ## 17. How AI was used in the design
 
