@@ -30,6 +30,10 @@ jobs:
       run: dotnet format --verify-no-changes --no-restore
     - name: Build
       run: dotnet build --no-restore
+    - name: Check for missing migrations
+      run: |
+        dotnet tool restore
+        dotnet ef migrations has-pending-model-changes --project src/ServiceScheduler.Api --no-build
     - name: Test
       run: dotnet test --no-build --verbosity normal
 
@@ -44,6 +48,8 @@ jobs:
       run: docker compose up --build --wait --wait-timeout 300
     - name: Call the health check
       run: curl -fsS http://localhost:8080/health/ready
+    - name: Check the seeded catalog
+      run: curl -fsS http://localhost:8080/dealerships | grep -q "Northside Motors"
     - name: Show logs on failure
       if: failure()
       run: docker compose logs
