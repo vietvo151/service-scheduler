@@ -11,7 +11,7 @@ public static class CatalogEndpoints
     public static IEndpointRouteBuilder MapCatalogEndpoints(this IEndpointRouteBuilder app)
     {
         app.MapGet("/dealerships", ListDealerships);
-        app.MapGet("/dealerships/{id:guid}", GetDealership);
+        app.MapGet("/dealerships/{id:guid}", GetDealership).ProducesProblem(StatusCodes.Status404NotFound);
         app.MapGet("/service-types", ListServiceTypes);
 
         return app;

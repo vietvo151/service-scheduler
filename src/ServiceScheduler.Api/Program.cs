@@ -20,6 +20,8 @@ builder.Services.AddSingleton(TimeProvider.System);
 
 var app = builder.Build();
 
+app.UseStatusCodePages();
+
 app.MapOpenApi();
 if (app.Environment.IsDevelopment())
 {

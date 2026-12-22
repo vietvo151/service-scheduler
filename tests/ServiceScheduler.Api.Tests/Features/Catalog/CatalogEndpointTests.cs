@@ -65,6 +65,7 @@ public sealed class CatalogEndpointTests(PostgresFixture postgres)
         var response = await client.GetAsync("/dealerships/not-a-guid", TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
     }
 
     [Fact]
@@ -109,7 +110,8 @@ public sealed class CatalogEndpointTests(PostgresFixture postgres)
         var document = await response.Content.ReadFromJsonAsync<JsonElement>(TestContext.Current.CancellationToken);
         var paths = document.GetProperty("paths");
         Assert.True(paths.TryGetProperty("/dealerships", out _));
-        Assert.True(paths.TryGetProperty("/dealerships/{id}", out _));
+        Assert.True(paths.TryGetProperty("/dealerships/{id}", out var dealershipPath));
+        Assert.True(dealershipPath.GetProperty("get").GetProperty("responses").TryGetProperty("404", out _));
         Assert.True(paths.TryGetProperty("/service-types", out _));
     }
 
