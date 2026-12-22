@@ -8,6 +8,7 @@ using ServiceScheduler.Api.Common.OpenApi;
 using ServiceScheduler.Api.Common.Persistence;
 using ServiceScheduler.Api.Common.Problems;
 using ServiceScheduler.Api.Common.Telemetry;
+using ServiceScheduler.Api.Features.Availability;
 using ServiceScheduler.Api.Features.Catalog;
 using ServiceScheduler.Api.Features.Customers;
 using ServiceScheduler.Api.Features.DevTokens;
@@ -41,6 +42,7 @@ if (app.Environment.IsDevelopment())
 
 app.MapSchedulerHealthChecks();
 app.MapCatalogEndpoints();
+app.MapAvailabilityEndpoints();
 app.MapCustomerEndpoints();
 if (app.Environment.IsDevelopment())
 {
