@@ -14,6 +14,8 @@ public sealed record TestDealership(
 
 public static class TestData
 {
+    public static string NewVin() => Guid.NewGuid().ToString("N")[..17].ToUpperInvariant();
+
     public static async Task<TestDealership> CreateDealershipAsync(
         SchedulerDbContext db,
         int technicians = 1,
@@ -83,7 +85,7 @@ public static class TestData
             {
                 Id = Guid.CreateVersion7(),
                 CustomerId = customer.Id,
-                Vin = Guid.NewGuid().ToString("N")[..17].ToUpperInvariant(),
+                Vin = NewVin(),
                 Make = "Make",
                 Model = $"Model {number}",
                 Year = 2024,

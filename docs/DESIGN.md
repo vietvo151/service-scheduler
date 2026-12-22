@@ -195,6 +195,7 @@ JSON. Errors are RFC 9457 ProblemDetails with a `code` extension. Request instan
 | 201 | created or replayed |
 | 400 | `validation_failed`, `idempotency_key_missing` |
 | 401 / 404 | no or invalid token / not found or out of scope |
+| 403 | valid token, role not allowed on this route |
 | 409 | `slot_unavailable`, `technician_busy`, `vehicle_busy`, `vehicle_already_registered` |
 | 422 | `outside_opening_hours`, `not_on_grid`, `in_the_past`, `beyond_horizon`, `service_not_offered`, `technician_not_qualified`, `idempotency_key_reused` |
 

@@ -43,6 +43,7 @@ POST {{ServiceScheduler.Api_HostAddress}}/dev/tokens/admin
 
 ###
 
+# @name aliceMe
 GET {{ServiceScheduler.Api_HostAddress}}/customers/me
 Authorization: Bearer {{alice.response.body.$.accessToken}}
 
@@ -61,6 +62,24 @@ Content-Type: application/json
   "name": "Walk In",
   "email": "walk.in@example.com",
   "phone": "+15550100"
+}
+
+###
+
+GET {{ServiceScheduler.Api_HostAddress}}/customers/{{aliceMe.response.body.$.id}}/vehicles
+Authorization: Bearer {{alice.response.body.$.accessToken}}
+
+###
+
+POST {{ServiceScheduler.Api_HostAddress}}/customers/{{aliceMe.response.body.$.id}}/vehicles
+Authorization: Bearer {{alice.response.body.$.accessToken}}
+Content-Type: application/json
+
+{
+  "vin": "1HGCM82633A004352",
+  "make": "Honda",
+  "model": "Accord",
+  "year": 2023
 }
 
 ###
