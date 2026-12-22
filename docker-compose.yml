@@ -23,6 +23,7 @@ services:
       ConnectionStrings__Scheduler: Host=db;Port=5432;Database=scheduler;Username=scheduler;Password=${POSTGRES_PASSWORD:-scheduler}
       Database__MigrateOnStartup: "true"
       Seed__Demo: "true"
+      DevTokens__SigningKey: ${DEV_TOKENS_SIGNING_KEY:-service-scheduler-demo-key-accepted-only-in-development-0123456789}
       OTEL_EXPORTER_OTLP_ENDPOINT: http://dashboard:18889
       OTEL_SERVICE_NAME: service-scheduler
     ports:

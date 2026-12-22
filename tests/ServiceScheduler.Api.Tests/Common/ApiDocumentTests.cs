@@ -16,6 +16,7 @@ public sealed class ApiDocumentTests(PostgresFixture postgres)
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
         Assert.StartsWith("3.", document.RootElement.GetProperty("openapi").GetString());
+        Assert.True(document.RootElement.GetProperty("paths").GetProperty("/customers").GetProperty("post").GetProperty("responses").TryGetProperty("400", out _));
     }
 
     [Fact]

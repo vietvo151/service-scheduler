@@ -23,6 +23,67 @@ GET {{ServiceScheduler.Api_HostAddress}}/service-types
 
 ###
 
+# @name alice
+POST {{ServiceScheduler.Api_HostAddress}}/dev/tokens/alice
+
+###
+
+# @name bob
+POST {{ServiceScheduler.Api_HostAddress}}/dev/tokens/bob
+
+###
+
+# @name advisorNorthside
+POST {{ServiceScheduler.Api_HostAddress}}/dev/tokens/advisor-northside
+
+###
+
+# @name admin
+POST {{ServiceScheduler.Api_HostAddress}}/dev/tokens/admin
+
+###
+
+# @name aliceMe
+GET {{ServiceScheduler.Api_HostAddress}}/customers/me
+Authorization: Bearer {{alice.response.body.$.accessToken}}
+
+###
+
+GET {{ServiceScheduler.Api_HostAddress}}/customers?email=alice@example.com
+Authorization: Bearer {{advisorNorthside.response.body.$.accessToken}}
+
+###
+
+POST {{ServiceScheduler.Api_HostAddress}}/customers
+Authorization: Bearer {{advisorNorthside.response.body.$.accessToken}}
+Content-Type: application/json
+
+{
+  "name": "Walk In",
+  "email": "walk.in@example.com",
+  "phone": "+15550100"
+}
+
+###
+
+GET {{ServiceScheduler.Api_HostAddress}}/customers/{{aliceMe.response.body.$.id}}/vehicles
+Authorization: Bearer {{alice.response.body.$.accessToken}}
+
+###
+
+POST {{ServiceScheduler.Api_HostAddress}}/customers/{{aliceMe.response.body.$.id}}/vehicles
+Authorization: Bearer {{alice.response.body.$.accessToken}}
+Content-Type: application/json
+
+{
+  "vin": "1HGCM82633A004352",
+  "make": "Honda",
+  "model": "Accord",
+  "year": 2023
+}
+
+###
+
 GET {{ServiceScheduler.Api_HostAddress}}/openapi/v1.json
 Accept: application/json
 

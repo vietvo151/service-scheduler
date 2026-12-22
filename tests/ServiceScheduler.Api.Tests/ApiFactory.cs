@@ -15,6 +15,11 @@ public sealed class ApiFactory(
     {
         builder.UseEnvironment(environment);
         builder.UseSetting("ConnectionStrings:Scheduler", connectionString);
+        if (environment != "Development")
+        {
+            builder.UseSetting("Authentication:Authority", "https://idp.example.test/");
+        }
+
         foreach (var (key, value) in settings ?? new Dictionary<string, string?>())
         {
             builder.UseSetting(key, value);

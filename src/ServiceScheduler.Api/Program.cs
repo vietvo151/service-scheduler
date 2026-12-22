@@ -2,16 +2,23 @@ using System.Text.Json.Serialization;
 
 using Scalar.AspNetCore;
 
+using ServiceScheduler.Api.Common.Auth;
 using ServiceScheduler.Api.Common.Health;
+using ServiceScheduler.Api.Common.OpenApi;
 using ServiceScheduler.Api.Common.Persistence;
+using ServiceScheduler.Api.Common.Problems;
 using ServiceScheduler.Api.Common.Telemetry;
 using ServiceScheduler.Api.Features.Catalog;
+using ServiceScheduler.Api.Features.Customers;
+using ServiceScheduler.Api.Features.DevTokens;
 
 var builder = WebApplication.CreateBuilder(args);
 
 builder.AddSchedulerTelemetry();
-builder.Services.AddOpenApi();
-builder.Services.AddProblemDetails();
+builder.Services.AddOpenApi(options => options.AddBearerSecurity());
+builder.Services.AddSchedulerProblemDetails();
+builder.Services.AddValidation();
+builder.AddSchedulerAuthentication();
 builder.Services.ConfigureHttpJsonOptions(options => options.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 builder.Services.AddDbContext<SchedulerDbContext>(options =>
     SchedulerDbContext.Configure(options, builder.Configuration.GetConnectionString("Scheduler")));
@@ -20,7 +27,11 @@ builder.Services.AddSingleton(TimeProvider.System);
 
 var app = builder.Build();
 
+app.RequireIdentityProviderOutsideDevelopment();
+
 app.UseStatusCodePages();
+app.UseAuthentication();
+app.UseAuthorization();
 
 app.MapOpenApi();
 if (app.Environment.IsDevelopment())
@@ -30,6 +41,11 @@ if (app.Environment.IsDevelopment())
 
 app.MapSchedulerHealthChecks();
 app.MapCatalogEndpoints();
+app.MapCustomerEndpoints();
+if (app.Environment.IsDevelopment())
+{
+    app.MapDevTokenEndpoints();
+}
 
 await app.InitializeDatabaseAsync();
 
