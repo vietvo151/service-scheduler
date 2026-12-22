@@ -255,7 +255,7 @@ Seed is applied at startup when `Seed__Demo=true` (set in compose), only into an
 
 **Signals**
 
-- **Traces:** ASP.NET Core, HttpClient and Npgsql instrumentation. An `appointments.book` span (source `ServiceScheduler`) carries the tags `dealership.id`, `service_type.id`, `booking.attempts` (INSERTs tried) and `booking.outcome` (`created`, `replayed`, `not_found` or the problem code).
+- **Traces:** ASP.NET Core, HttpClient and Npgsql instrumentation. An `appointments.book` span (source `ServiceScheduler`) carries the tags `dealership.id`, `service_type.id`, `booking.attempts` (INSERTs tried) and `booking.outcome` (`created`, `replayed`, `not_found`, `error` for an unexpected failure (the span status is also set to Error), or the problem code).
 - **Metrics:** built-in ASP.NET Core and runtime metrics (including `http.server.request.duration` per route), plus a `ServiceScheduler` meter:
   - `scheduler.appointments.booked`
   - `scheduler.appointments.conflicts` (tag: reason)

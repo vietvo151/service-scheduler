@@ -1,3 +1,5 @@
+using System.Diagnostics;
+
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
 
@@ -25,10 +27,23 @@ public sealed class BookAppointmentHandler(SchedulerDbContext db, TimeProvider t
         activity?.SetTag("dealership.id", request.DealershipId.ToString("D"));
         activity?.SetTag("service_type.id", request.ServiceTypeId.ToString("D"));
 
-        var result = await BookAsync(caller, idempotencyKey, request, cancellationToken);
+        IResult result;
+        try
+        {
+            result = await BookAsync(caller, idempotencyKey, request, cancellationToken);
+        }
+        catch
+        {
+            activity?.SetTag("booking.outcome", BookingOutcomes.Error);
+            activity?.SetStatus(ActivityStatusCode.Error);
+            throw;
+        }
+        finally
+        {
+            activity?.SetTag("booking.attempts", insertsTried);
+        }
 
         var outcome = OutcomeOf(result);
-        activity?.SetTag("booking.attempts", insertsTried);
         activity?.SetTag("booking.outcome", outcome);
         if (result is ProblemHttpResult { StatusCode: StatusCodes.Status409Conflict })
         {
@@ -239,7 +254,8 @@ public sealed class BookAppointmentHandler(SchedulerDbContext db, TimeProvider t
     {
         ReplayedResult => BookingOutcomes.Replayed,
         ProblemHttpResult problem => problem.ProblemDetails.Extensions.TryGetValue("code", out var code) ? (string)code! : BookingOutcomes.NotFound,
-        _ => BookingOutcomes.Created,
+        Created<AppointmentResponse> => BookingOutcomes.Created,
+        _ => throw new UnreachableException(),
     };
 
     private static IResult Conflict(string code) => Problems.WithCode(StatusCodes.Status409Conflict, code);
@@ -277,4 +293,5 @@ internal static class BookingOutcomes
     public const string Created = "created";
     public const string Replayed = "replayed";
     public const string NotFound = "not_found";
+    public const string Error = "error";
 }

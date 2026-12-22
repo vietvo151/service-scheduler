@@ -73,6 +73,42 @@ public sealed class BookingTelemetryTests(PostgresFixture postgres)
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         var span = await spans.StoppedAsync();
         Assert.Equal("replayed", span.GetTagItem("booking.outcome"));
+        Assert.Equal(0, span.GetTagItem("booking.attempts"));
+    }
+
+    [Fact]
+    public async Task Replay_does_not_count_as_a_new_booking()
+    {
+        await using var db = postgres.CreateDbContext();
+        var d = await TestData.CreateDealershipAsync(db);
+        await using var factory = CreateFactory();
+        using var client = factory.CreateClient(Caller.Customer(d.Customer.Id));
+        using var metrics = new MetricCapture(factory.Services.GetRequiredService<IMeterFactory>());
+        var key = Guid.NewGuid().ToString();
+
+        await client.BookAsync(d, NineBerlin, idempotencyKey: key);
+        await client.BookAsync(d, NineBerlin, idempotencyKey: key);
+
+        Assert.Equal(1, metrics.Total("scheduler.appointments.booked"));
+        Assert.Equal(1, metrics.Total("scheduler.booking.attempts"));
+    }
+
+    [Fact]
+    public async Task Unexpected_failure_marks_the_span_as_error()
+    {
+        await using var db = postgres.CreateDbContext();
+        var d = await TestData.CreateDealershipAsync(db);
+        await using var factory = new ApiFactory("Host=127.0.0.1;Port=1;Database=unreachable;Username=u;Password=p;Timeout=2", timeProvider: TestClock.Create());
+        using var client = factory.CreateClient(Caller.Customer(d.Customer.Id));
+        var traceId = ActivityTraceId.CreateRandom();
+        using var spans = new SpanCapture(traceId, BookSpan);
+
+        await Record.ExceptionAsync(() => client.BookAsync(d, NineBerlin, traceId: traceId));
+
+        var span = await spans.StoppedAsync();
+        Assert.Equal("error", span.GetTagItem("booking.outcome"));
+        Assert.Equal(0, span.GetTagItem("booking.attempts"));
+        Assert.Equal(ActivityStatusCode.Error, span.Status);
     }
 
     [Fact]
