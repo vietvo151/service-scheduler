@@ -143,7 +143,7 @@ sequenceDiagram
 - The INSERT is one autocommit `INSERT … ON CONFLICT DO NOTHING`; no transaction is held open. A plain INSERT would deadlock under contention (§1).
 - A technician named by an advisor gets no fallback: if busy, 409 `technician_busy`.
 - Candidates are ordered by name, then id, so assignment is deterministic and testable.
-- **Cancel** (`POST /appointments/{id}/cancel`) is allowed before the start time. It sets `Cancelled`, `cancelled_at_utc` and `cancelled_by`; repeating it returns 200 with no change. The `xmin` concurrency token guards against racing updates.
+- **Cancel** (`POST /appointments/{id}/cancel`) is allowed before the start time. It sets `Cancelled`, `cancelled_at_utc` and `cancelled_by`; repeating it returns 200 with no change, keeping the first cancel's time and actor; at or after the start it returns 422 `appointment_already_started`. The `xmin` concurrency token guards against racing updates: a cancel that loses the race reloads once, sees the appointment already cancelled and returns 200, so `scheduler.appointments.cancelled` counts only saved cancels.
 
 ## 5. Data model
 
@@ -201,7 +201,7 @@ Availability answers 422 `service_not_offered` like booking does, and returns 20
 | 401 / 404 | no or invalid token / not found or out of scope |
 | 403 | valid token, role not allowed on this route |
 | 409 | `slot_unavailable`, `technician_busy`, `vehicle_busy`, `vehicle_already_registered` |
-| 422 | `outside_opening_hours`, `not_on_grid`, `in_the_past`, `beyond_horizon`, `service_not_offered`, `technician_not_qualified`, `idempotency_key_reused` |
+| 422 | `outside_opening_hours`, `not_on_grid`, `in_the_past`, `beyond_horizon`, `service_not_offered`, `technician_not_qualified`, `idempotency_key_reused`, `appointment_already_started` |
 
 **Client side.** The built-in OpenAPI document is served at `/openapi/v1.json`, with a Scalar UI at `/scalar` (Development and compose), including the bearer scheme. `requests/ServiceScheduler.http` walks through:
 

@@ -15,4 +15,5 @@ public static class ProblemCodes
     public const string BeyondHorizon = "beyond_horizon";
     public const string TechnicianNotQualified = "technician_not_qualified";
     public const string IdempotencyKeyReused = "idempotency_key_reused";
+    public const string AppointmentAlreadyStarted = "appointment_already_started";
 }

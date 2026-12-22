@@ -141,6 +141,16 @@ Content-Type: application/json
 
 ###
 
+GET {{ServiceScheduler.Api_HostAddress}}/appointments/{{aliceBooks.response.body.$.id}}
+Authorization: Bearer {{alice.response.body.$.accessToken}}
+
+###
+
+POST {{ServiceScheduler.Api_HostAddress}}/appointments/{{aliceBooks.response.body.$.id}}/cancel
+Authorization: Bearer {{advisorNorthside.response.body.$.accessToken}}
+
+###
+
 GET {{ServiceScheduler.Api_HostAddress}}/openapi/v1.json
 Accept: application/json
 
