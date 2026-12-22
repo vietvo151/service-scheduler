@@ -122,12 +122,15 @@ public static class TestData
             BayId = dealership.Bays[bay].Id,
             StartUtc = startUtc,
             EndUtc = startUtc.AddMinutes(dealership.ServiceType.DurationMinutes),
-            Status = cancelled ? AppointmentStatus.Cancelled : AppointmentStatus.Confirmed,
             CreatedBy = "test",
             IdempotencyKey = Guid.NewGuid().ToString("N"),
             RequestHash = "test",
             CreatedAtUtc = startUtc,
         };
+        if (cancelled)
+        {
+            appointment.Cancel("test", startUtc.AddDays(-1));
+        }
         db.Add(appointment);
         await db.SaveChangesAsync();
         return appointment;

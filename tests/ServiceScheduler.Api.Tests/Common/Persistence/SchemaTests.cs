@@ -22,7 +22,6 @@ public sealed class SchemaTests(PostgresFixture fixture)
         BayId = data.Bays[0].Id,
         StartUtc = Start,
         EndUtc = Start.AddMinutes(60),
-        Status = AppointmentStatus.Confirmed,
         CreatedBy = "customer-1",
         IdempotencyKey = Guid.NewGuid().ToString("N"),
         RequestHash = "hash",
