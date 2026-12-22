@@ -4,6 +4,7 @@ using Scalar.AspNetCore;
 
 using ServiceScheduler.Api.Common.Auth;
 using ServiceScheduler.Api.Common.Health;
+using ServiceScheduler.Api.Common.Json;
 using ServiceScheduler.Api.Common.OpenApi;
 using ServiceScheduler.Api.Common.Persistence;
 using ServiceScheduler.Api.Common.Problems;
@@ -20,7 +21,11 @@ builder.Services.AddOpenApi(options => options.AddBearerSecurity());
 builder.Services.AddSchedulerProblemDetails();
 builder.Services.AddValidation();
 builder.AddSchedulerAuthentication();
-builder.Services.ConfigureHttpJsonOptions(options => options.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
+builder.Services.ConfigureHttpJsonOptions(options =>
+{
+    options.SerializerOptions.Converters.Add(new JsonStringEnumConverter());
+    options.SerializerOptions.Converters.Add(new OffsetRequiredDateTimeOffsetConverter());
+});
 builder.Services.AddDbContext<SchedulerDbContext>(options =>
     SchedulerDbContext.Configure(options, builder.Configuration.GetConnectionString("Scheduler")));
 builder.AddSchedulerHealthChecks();
