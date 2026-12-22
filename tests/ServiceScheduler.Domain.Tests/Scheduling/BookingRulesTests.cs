@@ -115,6 +115,16 @@ public class BookingRulesTests
         Assert.Equal(BookingRuleViolation.OutsideOpeningHours, BookingRules.Validate(Parse("2027-11-07T05:45:00Z"), OneHour, Chicago, hours, now));
     }
 
+    [Fact]
+    public void Opening_window_is_looked_up_by_the_local_date()
+    {
+        var hours = new[] { Hours(DayOfWeek.Monday, new TimeOnly(0, 0), new TimeOnly(2, 0)) };
+
+        var violation = BookingRules.Validate(Parse("2027-01-10T23:00:00Z"), OneHour, Berlin, hours, At("2027-01-10T12:00:00Z"));
+
+        Assert.Null(violation);
+    }
+
     private static BookingRuleViolation? Validate(string start) =>
         BookingRules.Validate(Parse(start), OneHour, Berlin, DemoHours(), At("2027-01-12T09:00:00Z"));
 
