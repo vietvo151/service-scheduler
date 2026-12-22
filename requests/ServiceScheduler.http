@@ -48,6 +48,23 @@ Authorization: Bearer {{alice.response.body.$.accessToken}}
 
 ###
 
+GET {{ServiceScheduler.Api_HostAddress}}/customers?email=alice@example.com
+Authorization: Bearer {{advisorNorthside.response.body.$.accessToken}}
+
+###
+
+POST {{ServiceScheduler.Api_HostAddress}}/customers
+Authorization: Bearer {{advisorNorthside.response.body.$.accessToken}}
+Content-Type: application/json
+
+{
+  "name": "Walk In",
+  "email": "walk.in@example.com",
+  "phone": "+15550100"
+}
+
+###
+
 GET {{ServiceScheduler.Api_HostAddress}}/openapi/v1.json
 Accept: application/json
 

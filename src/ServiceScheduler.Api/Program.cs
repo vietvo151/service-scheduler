@@ -17,6 +17,7 @@ var builder = WebApplication.CreateBuilder(args);
 builder.AddSchedulerTelemetry();
 builder.Services.AddOpenApi(options => options.AddBearerSecurity());
 builder.Services.AddSchedulerProblemDetails();
+builder.Services.AddValidation();
 builder.AddSchedulerAuthentication();
 builder.Services.ConfigureHttpJsonOptions(options => options.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 builder.Services.AddDbContext<SchedulerDbContext>(options =>

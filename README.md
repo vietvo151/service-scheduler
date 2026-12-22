@@ -19,7 +19,7 @@ docker compose up --build
 
 Compose migrates the database and seeds the demo data (the Northside Motors and Rhein Autohaus dealerships, their technicians, bays and service types, customers Alice and Bob, and one booked EV check) on startup.
 
-Endpoints so far: `GET /dealerships`, `GET /dealerships/{id}` and `GET /service-types` (anonymous catalog), `POST /dev/tokens/{seededUser}` (Development only; `alice`, `bob`, `advisor-northside`, `advisor-rhein` or `admin`) and `GET /customers/me` (bearer token of a customer), plus the health checks.
+Endpoints so far: `GET /dealerships`, `GET /dealerships/{id}` and `GET /service-types` (anonymous catalog), `POST /dev/tokens/{seededUser}` (Development only; `alice`, `bob`, `advisor-northside`, `advisor-rhein` or `admin`) `GET /customers/me` (bearer token of a customer), and `GET /customers?email=` and `POST /customers` (bearer token of a service advisor), plus the health checks.
 
 Every port is published on `127.0.0.1` only. Example requests are in [requests/ServiceScheduler.http](requests/ServiceScheduler.http).
 
