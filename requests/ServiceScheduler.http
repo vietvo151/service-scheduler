@@ -23,6 +23,31 @@ GET {{ServiceScheduler.Api_HostAddress}}/service-types
 
 ###
 
+# @name alice
+POST {{ServiceScheduler.Api_HostAddress}}/dev/tokens/alice
+
+###
+
+# @name bob
+POST {{ServiceScheduler.Api_HostAddress}}/dev/tokens/bob
+
+###
+
+# @name advisorNorthside
+POST {{ServiceScheduler.Api_HostAddress}}/dev/tokens/advisor-northside
+
+###
+
+# @name admin
+POST {{ServiceScheduler.Api_HostAddress}}/dev/tokens/admin
+
+###
+
+GET {{ServiceScheduler.Api_HostAddress}}/customers/me
+Authorization: Bearer {{alice.response.body.$.accessToken}}
+
+###
+
 GET {{ServiceScheduler.Api_HostAddress}}/openapi/v1.json
 Accept: application/json
 
