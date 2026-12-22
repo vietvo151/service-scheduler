@@ -57,14 +57,15 @@ EXCLUDE USING gist (technician_id WITH =, tstzrange(start_utc, end_utc, '[)') WI
   WHERE (status <> 'Cancelled')   -- likewise on bay_id and vehicle_id
 ```
 
-A clash raises SQLSTATE `23P01` with the constraint name, which maps to a 409 with a specific code.
+A plain INSERT that clashes raises SQLSTATE `23P01`. The booking INSERT is instead `INSERT … ON CONFLICT DO NOTHING` (no conflict target, so every unique index and exclusion constraint is an arbiter; foreign-key and check violations still raise): concurrent plain INSERTs into the same slot deadlock in the exclusion checks (`40P01`), and the retried losers livelock. Speculative insertion checks before inserting, so it doesn't deadlock. The constraints are still the guarantee; a clash just inserts no row. The precise 409 code then comes from re-querying free resources.
 
 **Idempotency.** `POST /appointments` requires an `Idempotency-Key` header. The appointment stores `created_by` (the token's `sub`), `idempotency_key` and `request_hash` (SHA-256 of the normalised request), with a unique index on `(created_by, idempotency_key)`.
 
+- The key is required: missing, empty or whitespace gives 400 `idempotency_key_missing`; longer than 255 characters or outside printable ASCII (`0x21–0x7E`) gives 400 `validation_failed`. Keys are scoped per token `sub`.
 - Same key and same hash return the original appointment: `201` with the same body, plus the header `Idempotent-Replayed: true`.
 - Same key with a different hash returns 422 `idempotency_key_reused`.
 - Only successful bookings consume a key, so a retry after a 409 tries again.
-- On any `23505` or `23P01`, the handler first checks whether a row with this key now exists and replays it if so. PostgreSQL doesn't guarantee which constraint fires first.
+- Before any 409, and whenever the INSERT inserts no row, the handler first checks whether a row with this key now exists and replays it if so. A parallel request with the same key may have just won.
 
 ## 2. Architecture
 
@@ -114,7 +115,7 @@ docker-compose.yml (demo defaults inline) · Dockerfile · .env.example (optiona
 | **Appointments** | Book (§4), get, list by date range, cancel. |
 | **Customers** | The customer's own profile and vehicles; for advisors, search and create walk-in customers and add their vehicles. |
 | **DevTokens** | `POST /dev/tokens/{seededUser}` for `alice`, `bob`, `advisor-northside`, `advisor-rhein` and `admin`. It returns `{ accessToken, expiresAtUtc }` with the same claims a real token would carry, signed by a small `DevTokenIssuer` class with `DevTokens:SigningKey` and one fixed issuer (`service-scheduler-dev`). It is mapped only when the environment is Development (`if (app.Environment.IsDevelopment())`); otherwise the route does not exist. |
-| **Common** | DbContext, configurations, migrations, demo seed, JwtBearer setup and policies, OpenTelemetry, ProblemDetails mapping (`23P01`/`23505`), health checks. |
+| **Common** | DbContext, configurations, migrations, demo seed, JwtBearer setup and policies, OpenTelemetry, ProblemDetails mapping, health checks. |
 
 ## 4. Data flow: booking
 
@@ -125,20 +126,21 @@ sequenceDiagram
     participant Do as Domain
     participant Db as PostgreSQL
     Cl->>Ap: POST /appointments (Bearer, Idempotency-Key)
-    Ap->>Ap: token valid? shape valid (400)? in scope (404)?
+    Ap->>Ap: token valid? shape valid (400)?
+    Ap->>Db: load vehicle · in scope? (else 404)
     Ap->>Db: appointment for (sub, key)? → replay 201 or 422
-    Ap->>Db: load vehicle, dealership + hours, service type
+    Ap->>Db: load dealership + hours, service type (else 404)
     Ap->>Do: end = start + duration · BookingRules.Validate → 422?
     Ap->>Db: any qualified tech + suitable bay at all? (else 422)
     loop up to 3 attempts
         Ap->>Db: free qualified techs + free suitable bays, ordered
-        Ap->>Db: INSERT appointment (first tech, first bay)
-        Note over Ap,Db: 23P01/23505 → key exists now? replay.<br/>vehicle clash → 409 vehicle_busy. Else next attempt.
+        Ap->>Db: INSERT … ON CONFLICT DO NOTHING (first tech, first bay)
+        Note over Ap,Db: no row → key exists now? replay.<br/>Else next attempt re-queries: vehicle busy → 409 vehicle_busy,<br/>named tech busy → 409 technician_busy.
     end
     Ap-->>Cl: 201 + Location, or 409 slot_unavailable
 ```
 
-- The INSERT is one autocommit statement; no transaction is held open.
+- The INSERT is one autocommit `INSERT … ON CONFLICT DO NOTHING`; no transaction is held open. A plain INSERT would deadlock under contention (§1).
 - A technician named by an advisor gets no fallback: if busy, 409 `technician_busy`.
 - Candidates are ordered by name, then id, so assignment is deterministic and testable.
 - **Cancel** (`POST /appointments/{id}/cancel`) is allowed before the start time. It sets `Cancelled`, `cancelled_at_utc` and `cancelled_by`; repeating it returns 200 with no change. The `xmin` concurrency token guards against racing updates.
@@ -254,12 +256,12 @@ Seed is applied at startup when `Seed__Demo=true` (set in compose), only into an
 
 **Signals**
 
-- **Traces:** ASP.NET Core, HttpClient and Npgsql instrumentation. An `appointments.book` span carries the dealership, service type, attempt count and outcome.
+- **Traces:** ASP.NET Core, HttpClient and Npgsql instrumentation. An `appointments.book` span (source `ServiceScheduler`) carries the tags `dealership.id`, `service_type.id`, `booking.attempts` (INSERTs tried) and `booking.outcome` (`created`, `replayed`, `not_found`, `error` for an unexpected failure (the span status is also set to Error), or the problem code).
 - **Metrics:** built-in ASP.NET Core and runtime metrics (including `http.server.request.duration` per route), plus a `ServiceScheduler` meter:
   - `scheduler.appointments.booked`
   - `scheduler.appointments.conflicts` (tag: reason)
   - `scheduler.appointments.cancelled`
-  - `scheduler.booking.attempts`
+  - `scheduler.booking.attempts` (counter: +1 per booking INSERT tried)
 - **Logs:** `ILogger` through the OpenTelemetry provider, correlated with trace ids. Logs contain ids only: no names, emails, phones, VINs or tokens.
 - **Health:** `/health/live` (process) and `/health/ready` (database reachable).
 
@@ -277,7 +279,7 @@ Any OTLP-native backend (Grafana Cloud, Honeycomb, Datadog, Azure Monitor and ot
 |---|---|
 | Error rate | 5xx responses > 1% of requests for 5 min |
 | Slow bookings | p95 of `POST /appointments` > 500 ms for 10 min |
-| Conflict spike | `conflicts` / booking attempts > 30% for 15 min, or 3× the same hour last week. This signals a bad seed or config change, or a client retry storm |
+| Conflict spike | `conflicts` / `POST /appointments` request count (`http.server.request.duration` count for that route) > 30% for 15 min, or 3× the same hour last week. This signals a bad seed or config change, or a client retry storm |
 | Database down | `/health/ready` failing, or Npgsql connection errors, for 2 min (page on-call) |
 
 ## 10. Testing
@@ -330,7 +332,7 @@ The API is stateless and scales horizontally. PostgreSQL coordinates, by design.
 
 ## 13. Performance
 
-- A booking costs about four indexed reads and one insert, with no long transaction.
+- A booking costs about 9–10 indexed round trips (vehicle, idempotency key, dealership, service type, qualified-technician and suitable-bay existence checks, vehicle-busy, free technician, free bay) and one `INSERT … ON CONFLICT DO NOTHING`, plus a key re-check before any 409, with no long transaction.
 - The constraint GiST indexes also serve the "is it free" queries.
 - Availability is one query per resource set plus in-memory work over a few dozen resources and about 40 slots.
 - Target: p95 under 100 ms on compose hardware, measured by the booking span.

@@ -1,6 +1,11 @@
 @ServiceScheduler.Api_HostAddress = http://localhost:8080
 @northside = 00000000-0000-7000-8000-000000000101
 @evBatteryCheck = 00000000-0000-7000-8000-000000000504
+@oilAndFilter = 00000000-0000-7000-8000-000000000501
+@aliceCar = 00000000-0000-7000-8000-000000000701
+@northsideTechnician1 = 00000000-0000-7000-8000-000000000401
+@aliceKey = alice-oil-change-1
+@advisorKey = advisor-oil-change-1
 @date = 2027-01-12
 
 GET {{ServiceScheduler.Api_HostAddress}}/health/live
@@ -87,6 +92,51 @@ Content-Type: application/json
   "make": "Honda",
   "model": "Accord",
   "year": 2023
+}
+
+###
+
+# @name aliceBooks
+POST {{ServiceScheduler.Api_HostAddress}}/appointments
+Authorization: Bearer {{alice.response.body.$.accessToken}}
+Idempotency-Key: {{aliceKey}}
+Content-Type: application/json
+
+{
+  "vehicleId": "{{aliceCar}}",
+  "dealershipId": "{{northside}}",
+  "serviceTypeId": "{{oilAndFilter}}",
+  "startTime": "{{date}}T09:00:00-06:00"
+}
+
+###
+
+# @name aliceBooksAgain
+POST {{ServiceScheduler.Api_HostAddress}}/appointments
+Authorization: Bearer {{alice.response.body.$.accessToken}}
+Idempotency-Key: {{aliceKey}}
+Content-Type: application/json
+
+{
+  "vehicleId": "{{aliceCar}}",
+  "dealershipId": "{{northside}}",
+  "serviceTypeId": "{{oilAndFilter}}",
+  "startTime": "{{date}}T09:00:00-06:00"
+}
+
+###
+
+POST {{ServiceScheduler.Api_HostAddress}}/appointments
+Authorization: Bearer {{advisorNorthside.response.body.$.accessToken}}
+Idempotency-Key: {{advisorKey}}
+Content-Type: application/json
+
+{
+  "vehicleId": "{{aliceCar}}",
+  "dealershipId": "{{northside}}",
+  "serviceTypeId": "{{oilAndFilter}}",
+  "startTime": "{{date}}T11:00:00-06:00",
+  "technicianId": "{{northsideTechnician1}}"
 }
 
 ###
