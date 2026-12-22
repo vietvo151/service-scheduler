@@ -38,6 +38,7 @@ var app = builder.Build();
 
 app.RequireIdentityProviderOutsideDevelopment();
 
+app.UseSchedulerExceptionHandler();
 app.UseStatusCodePages();
 app.UseAuthentication();
 app.UseAuthorization();

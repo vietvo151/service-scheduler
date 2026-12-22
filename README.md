@@ -78,6 +78,7 @@ Errors are RFC 9457 ProblemDetails with a `code` extension. The meaning of each 
 | 403 | valid token, role not allowed on this route |
 | 409 | `slot_unavailable`, `technician_busy`, `vehicle_busy`, `vehicle_already_registered` |
 | 422 | `outside_opening_hours`, `not_on_grid`, `in_the_past`, `beyond_horizon`, `service_not_offered`, `technician_not_qualified`, `idempotency_key_reused`, `appointment_already_started` |
+| 500 | unexpected error: ProblemDetails with `traceId`, no exception details |
 
 ## Configuration
 

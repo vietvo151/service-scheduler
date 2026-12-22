@@ -203,6 +203,22 @@ public sealed class BookAppointmentTests(PostgresFixture postgres)
         Assert.Equal(code, await response.ProblemCodeAsync());
     }
 
+    [Theory]
+    [InlineData("9999-12-31T23:45:00Z", "beyond_horizon")]
+    [InlineData("0001-01-01T00:00:00Z", "in_the_past")]
+    public async Task Start_time_at_the_edge_of_the_calendar_returns_422_with_code(string startTime, string code)
+    {
+        await using var db = postgres.CreateDbContext();
+        var d = await TestData.CreateDealershipAsync(db);
+        await using var factory = CreateFactory();
+        using var client = factory.CreateClient(Caller.Customer(d.Customer.Id));
+
+        var response = await client.BookAsync(d, startTime);
+
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, response.StatusCode);
+        Assert.Equal(code, await response.ProblemCodeAsync());
+    }
+
     [Fact]
     public async Task Dealership_without_suitable_bay_returns_422_service_not_offered()
     {

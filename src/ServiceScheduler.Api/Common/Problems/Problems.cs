@@ -1,3 +1,5 @@
+using System.Diagnostics;
+
 using Microsoft.AspNetCore.Http.HttpResults;
 
 namespace ServiceScheduler.Api.Common.Problems;
@@ -24,5 +26,15 @@ public static class Problems
         });
         services.Configure<RouteHandlerOptions>(options => options.ThrowOnBadRequest = false);
         return services;
+    }
+
+    public static WebApplication UseSchedulerExceptionHandler(this WebApplication app)
+    {
+        app.UseExceptionHandler(handler => handler.Run(context =>
+            TypedResults.Problem(
+                statusCode: StatusCodes.Status500InternalServerError,
+                extensions: new Dictionary<string, object?> { ["traceId"] = Activity.Current?.Id ?? context.TraceIdentifier })
+            .ExecuteAsync(context)));
+        return app;
     }
 }

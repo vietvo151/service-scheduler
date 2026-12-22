@@ -17,7 +17,6 @@ namespace ServiceScheduler.Api.Features.Appointments;
 public sealed class BookAppointmentHandler(SchedulerDbContext db, TimeProvider time, SchedulerMetrics metrics)
 {
     private const int MaxIdempotencyKeyLength = 255;
-    private const int MaxAttempts = 3;
 
     private int insertsTried;
 
@@ -101,11 +100,12 @@ public sealed class BookAppointmentHandler(SchedulerDbContext db, TimeProvider t
         var zone = TimeZoneInfo.FindSystemTimeZoneById(dealership.TimeZone);
         var start = request.StartTime.ToUniversalTime();
         var duration = TimeSpan.FromMinutes(serviceType.DurationMinutes);
-        var range = new TimeRange(start, start + duration);
         if (BookingRules.Validate(start, duration, zone, dealership.OpeningHours, time) is { } violation)
         {
             return Problems.WithCode(StatusCodes.Status422UnprocessableEntity, RuleViolationCode(violation));
         }
+
+        var range = new TimeRange(start, start + duration);
 
         var technicians = db.QualifiedTechnicians(dealership.Id, serviceType);
         if (request.TechnicianId is { } namedTechnicianId)
@@ -122,21 +122,24 @@ public sealed class BookAppointmentHandler(SchedulerDbContext db, TimeProvider t
         }
 
         var bays = db.SuitableBays(dealership.Id, serviceType);
-        if (!await technicians.AnyAsync(cancellationToken))
+        var technicianCount = await technicians.CountAsync(cancellationToken);
+        if (technicianCount == 0)
         {
             var code = request.TechnicianId is null ? ProblemCodes.ServiceNotOffered : ProblemCodes.TechnicianNotQualified;
             return Problems.WithCode(StatusCodes.Status422UnprocessableEntity, code);
         }
 
-        if (!await bays.AnyAsync(cancellationToken))
+        var bayCount = await bays.CountAsync(cancellationToken);
+        if (bayCount == 0)
         {
             return Problems.WithCode(StatusCodes.Status422UnprocessableEntity, ProblemCodes.ServiceNotOffered);
         }
 
+        // Each lost INSERT means a committed booking now holds a candidate technician, bay or the vehicle (docs/DESIGN.md section 4).
         for (var attempt = 1; ; attempt++)
         {
             var (assignment, busyCode) = await FindFreeAssignmentAsync(vehicle.Id, range, technicians, bays, request.TechnicianId is not null, cancellationToken);
-            if (assignment is null || attempt > MaxAttempts)
+            if (assignment is null || attempt > technicianCount + bayCount)
             {
                 return await ExistingBookingAsync(caller, idempotencyKey, requestHash, cancellationToken) ?? Conflict(busyCode ?? ProblemCodes.SlotUnavailable);
             }
