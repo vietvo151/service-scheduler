@@ -20,6 +20,7 @@ namespace ServiceScheduler.Api.Common.Persistence.Migrations
                 .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
+            NpgsqlModelBuilderExtensions.HasPostgresExtension(modelBuilder, "btree_gist");
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
             modelBuilder.Entity("ServiceScheduler.Domain.Appointments.Appointment", b =>
@@ -116,10 +117,17 @@ namespace ServiceScheduler.Api.Common.Persistence.Migrations
                     b.HasIndex("VehicleId")
                         .HasDatabaseName("ix_appointments_vehicle_id");
 
+                    b.HasIndex("CreatedBy", "IdempotencyKey")
+                        .IsUnique()
+                        .HasDatabaseName("ux_appointments_created_by_idempotency_key");
+
                     b.HasIndex("DealershipId", "StartUtc")
                         .HasDatabaseName("ix_appointments_dealership_id_start_utc");
 
-                    b.ToTable("appointments", (string)null);
+                    b.ToTable("appointments", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_appointments_end_after_start", "end_utc > start_utc");
+                        });
                 });
 
             modelBuilder.Entity("ServiceScheduler.Domain.Catalog.Bay", b =>

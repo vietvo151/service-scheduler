@@ -18,6 +18,10 @@ public sealed class AppointmentConfiguration : IEntityTypeConfiguration<Appointm
         builder.Property(appointment => appointment.RequestHash).IsRequired();
         builder.Property(appointment => appointment.Version).IsRowVersion();
         builder.HasIndex(appointment => new { appointment.DealershipId, appointment.StartUtc });
+        builder.HasIndex(appointment => new { appointment.CreatedBy, appointment.IdempotencyKey })
+            .IsUnique()
+            .HasDatabaseName(AppointmentConstraints.IdempotencyKey);
+        builder.ToTable(table => table.HasCheckConstraint(AppointmentConstraints.EndAfterStart, "end_utc > start_utc"));
         builder.HasOne<Customer>().WithMany().HasForeignKey(appointment => appointment.CustomerId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<Vehicle>().WithMany().HasForeignKey(appointment => appointment.VehicleId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<Dealership>().WithMany().HasForeignKey(appointment => appointment.DealershipId).OnDelete(DeleteBehavior.Restrict);
