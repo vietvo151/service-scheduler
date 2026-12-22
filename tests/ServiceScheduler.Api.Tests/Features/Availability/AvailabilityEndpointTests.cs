@@ -71,27 +71,26 @@ public sealed class AvailabilityEndpointTests(PostgresFixture postgres)
     }
 
     [Fact]
-    public async Task Inactive_technician_and_bay_do_not_count()
+    public async Task Inactive_technician_does_not_count()
     {
         await using var db = postgres.CreateDbContext();
-        var created = await TestData.CreateDealershipAsync(db);
-        db.Add(new Technician
-        {
-            Id = Guid.CreateVersion7(),
-            DealershipId = created.Dealership.Id,
-            Name = "Inactive technician",
-            IsActive = false,
-            Skills = [created.ServiceType.RequiredSkill],
-        });
-        db.Add(new Bay
-        {
-            Id = Guid.CreateVersion7(),
-            DealershipId = created.Dealership.Id,
-            Name = "Inactive bay",
-            BayType = BayType.General,
-            IsActive = false,
-        });
-        await db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        var created = await TestData.CreateDealershipAsync(db, technicians: 1, bays: 2);
+        await AddInactiveTechnicianAsync(db, created);
+        await TestData.AddAppointmentAsync(db, created, EightUtc);
+        await using var factory = new ApiFactory(postgres.ConnectionString, timeProvider: TestClock.Create());
+        using var client = factory.CreateClient();
+
+        var starts = await GetStartsAsync(client, created.Dealership.Id, created.ServiceType.Id, BerlinTuesday);
+
+        Assert.DoesNotContain(EightUtc, starts);
+    }
+
+    [Fact]
+    public async Task Inactive_bay_does_not_count()
+    {
+        await using var db = postgres.CreateDbContext();
+        var created = await TestData.CreateDealershipAsync(db, technicians: 2, bays: 1);
+        await AddInactiveBayAsync(db, created);
         await TestData.AddAppointmentAsync(db, created, EightUtc);
         await using var factory = new ApiFactory(postgres.ConnectionString, timeProvider: TestClock.Create());
         using var client = factory.CreateClient();
@@ -301,6 +300,32 @@ public sealed class AvailabilityEndpointTests(PostgresFixture postgres)
         var document = await client.GetFromJsonAsync<JsonElement>("/openapi/v1.json", TestContext.Current.CancellationToken);
 
         Assert.True(document.GetProperty("paths").TryGetProperty("/dealerships/{id}/availability", out _));
+    }
+
+    private static async Task AddInactiveTechnicianAsync(SchedulerDbContext db, TestDealership created)
+    {
+        db.Add(new Technician
+        {
+            Id = Guid.CreateVersion7(),
+            DealershipId = created.Dealership.Id,
+            Name = "Inactive technician",
+            IsActive = false,
+            Skills = [created.ServiceType.RequiredSkill],
+        });
+        await db.SaveChangesAsync(TestContext.Current.CancellationToken);
+    }
+
+    private static async Task AddInactiveBayAsync(SchedulerDbContext db, TestDealership created)
+    {
+        db.Add(new Bay
+        {
+            Id = Guid.CreateVersion7(),
+            DealershipId = created.Dealership.Id,
+            Name = "Inactive bay",
+            BayType = BayType.General,
+            IsActive = false,
+        });
+        await db.SaveChangesAsync(TestContext.Current.CancellationToken);
     }
 
     private async Task<ApiFactory> CreateSeededFactoryAsync() =>

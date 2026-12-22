@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using System.Globalization;
 
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
@@ -30,7 +31,7 @@ public static class AvailabilityEndpoints
         TimeProvider time,
         CancellationToken cancellationToken)
     {
-        if (!DateOnly.TryParseExact(date, "yyyy-MM-dd", out var localDate))
+        if (!DateOnly.TryParseExact(date, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var localDate))
         {
             return Problems.WithCode(StatusCodes.Status400BadRequest, ProblemCodes.ValidationFailed, "date must be formatted as YYYY-MM-DD.");
         }
