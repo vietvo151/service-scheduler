@@ -319,7 +319,7 @@ Any OTLP-native backend (Grafana Cloud, Honeycomb, Datadog, Azure Monitor and ot
 | Anyone on the network mints an admin token from the compose demo | Compose publishes the port on `127.0.0.1` only; the demo is not a deployment |
 | A new status that should free capacity (e.g. no-show) | The constraint filter must change with it; a comment in the migration says so |
 | DST gaps and overlaps | Requests carry offsets; windows are converted per date; a local time in a spring gap moves forward by the gap and a repeated autumn hour takes its first occurrence (`ZonedTime`); DST tests |
-| The image lacks tzdata, so IANA zones don't resolve | Non-chiseled `aspnet:10.0` image; readiness resolves every dealership zone |
+| The image lacks tzdata, so IANA zones don't resolve | Non-chiseled `aspnet:10.0` image, which ships tzdata |
 | Availability shows a slot that then returns 409 | Expected; the client refreshes availability |
 | A burst for one slot | Each lost INSERT re-queries and takes the next free pair by name then id, so the burst fills every free pair; the rest get 409 `slot_unavailable` |
 | Personal data in logs or traces | Ids only; no request-body logging |
