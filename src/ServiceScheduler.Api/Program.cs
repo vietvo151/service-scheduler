@@ -16,6 +16,7 @@ builder.Services.ConfigureHttpJsonOptions(options => options.SerializerOptions.C
 builder.Services.AddDbContext<SchedulerDbContext>(options =>
     SchedulerDbContext.Configure(options, builder.Configuration.GetConnectionString("Scheduler")));
 builder.AddSchedulerHealthChecks();
+builder.Services.AddSingleton(TimeProvider.System);
 
 var app = builder.Build();
 
@@ -27,5 +28,7 @@ if (app.Environment.IsDevelopment())
 
 app.MapSchedulerHealthChecks();
 app.MapCatalogEndpoints();
+
+await app.InitializeDatabaseAsync();
 
 app.Run();

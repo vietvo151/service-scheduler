@@ -17,6 +17,8 @@ docker compose up --build
 | Liveness / readiness | http://localhost:8080/health/live, http://localhost:8080/health/ready |
 | Logs, traces and metrics (Aspire dashboard) | http://localhost:18888 |
 
+Compose migrates the database and seeds the demo data (the Northside Motors and Rhein Autohaus dealerships, their technicians, bays and service types, customers Alice and Bob, and one booked EV check) on startup.
+
 Endpoints so far: `GET /dealerships`, `GET /dealerships/{id}` and `GET /service-types` (anonymous catalog), plus the health checks.
 
 Every port is published on `127.0.0.1` only. Example requests are in [requests/ServiceScheduler.http](requests/ServiceScheduler.http).

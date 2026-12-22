@@ -216,7 +216,7 @@ No `.env` is needed. A "Local development" section covers `dotnet run` (the same
 
 ## 7. Seed data and development tokens
 
-Seed is applied at startup when `Seed__Demo=true` (set in compose), only into an empty database. It uses **fixed ids**, so tokens can reference them.
+Seed is applied at startup when `Seed__Demo=true` (set in compose), only into an empty database. Migrations run at startup only when `Database__MigrateOnStartup=true` (also set in compose; production migrates as a deploy step). It uses **fixed ids**, so tokens can reference them.
 
 | Data | Contents |
 |---|---|
@@ -230,7 +230,7 @@ Seed is applied at startup when `Seed__Demo=true` (set in compose), only into an
 
 **Tokens.** The seeded people are `alice` and `bob` (`Customer`, `customer_id`), `advisor-northside` and `advisor-rhein` (`ServiceAdvisor`, `dealership_id`), and `admin` (`Admin`). `POST /dev/tokens/{seededUser}` signs their tokens with one key and one issuer. In Development, JwtBearer validates exactly that key and issuer.
 
-**Configuration without `.env`.** Docker Compose reads only `.env`, which isn't committed. So `docker-compose.yml` carries every demo value inline as a default, for example `DevTokens__SigningKey: ${DEV_TOKENS_SIGNING_KEY:-<demo key>}`, along with the environment (`Development`), the connection string, `Seed__Demo=true` and the OTLP endpoint. A fresh clone works with plain `docker compose up --build`. `.env.example` only documents the optional overrides. The demo key is not a secret: it is accepted only in Development.
+**Configuration without `.env`.** Docker Compose reads only `.env`, which isn't committed. So `docker-compose.yml` carries every demo value inline as a default, for example `DevTokens__SigningKey: ${DEV_TOKENS_SIGNING_KEY:-<demo key>}`, along with the environment (`Development`), the connection string, `Database__MigrateOnStartup=true`, `Seed__Demo=true` and the OTLP endpoint. A fresh clone works with plain `docker compose up --build`. `.env.example` only documents the optional overrides. The demo key is not a secret: it is accepted only in Development.
 
 ## 8. Technology choices
 

@@ -48,6 +48,8 @@ jobs:
       run: docker compose up --build --wait --wait-timeout 300
     - name: Call the health check
       run: curl -fsS http://localhost:8080/health/ready
+    - name: Check the seeded catalog
+      run: curl -fsS http://localhost:8080/dealerships | grep -q "Northside Motors"
     - name: Show logs on failure
       if: failure()
       run: docker compose logs
